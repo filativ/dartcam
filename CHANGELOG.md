@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.4
+- Wer wirft, bekommt den ganzen Bildschirm: Punktzahl, Checkout-Weg und Darts sind deutlich größer. Das gezeichnete Board entfällt im Spiel.
+- Neue große Tastatur zum Korrigieren: Dart antippen, Single, Double oder Triple wählen, Zahl antippen. Geht auch auf dem zweiten Handy.
+
 ## 1.3
 - **Einmalig nötig:** Version 1.0 bis 1.2 vorher deinstallieren, denn die App hat einen neuen Signaturschlüssel. Danach das Board neu ausrichten.
 - Updates direkt in der App: Die App zeigt neue Versionen an und installiert sie nach deiner Bestätigung.

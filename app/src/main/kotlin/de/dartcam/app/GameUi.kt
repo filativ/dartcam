@@ -15,6 +15,7 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.*
 import de.dartcam.core.*
 import kotlin.math.min
 
@@ -38,23 +39,18 @@ class GameActions(val next: () -> Unit, val undo: () -> Unit, val setDart: ((Int
         TopBar(s, cams) { menu = true }
         if (notice != null) NoticeBar(notice, onDismiss)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val mw = maxWidth; val mh = maxHeight; val wide = mw > mh
-            val main: @Composable (Modifier) -> Unit = { m ->
-                if (s.config.type == GameType.CRICKET) CricketBoard(s, shown, m) else Row(m.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (i in if (shown != null) listOf(shown) else s.players.indices.toList()) PlayerPanel(s, i, shown != null, !wide && shown == null && s.players.size > 1, Modifier.weight(1f).fillMaxHeight())
-                }
-            }
+            val mw = maxWidth; val wide = mw > maxHeight
+            val main: @Composable (Modifier) -> Unit = { m -> if (s.config.type == GameType.CRICKET) CricketBoard(s, shown, m) else FocusBoard(s, shown, wide, m) }
             if (wide) Row(Modifier.fillMaxSize()) {
                 main(Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.width(min(mw.value * 0.34f, 360f).dp).fillMaxHeight().padding(end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    MiniBoard(s, Modifier.weight(1f).aspectRatio(1f))
-                    VisitRow(s, a, Modifier.padding(top = 8.dp)) { edit = it }
+                Column(Modifier.width(min(mw.value * 0.32f, 340f).dp).fillMaxHeight().padding(end = 12.dp)) {
+                    VisitPanel(s, a, true, Modifier.weight(1f).fillMaxWidth()) { edit = it }
                     Controls(s, a)
                 }
             } else Column(Modifier.fillMaxSize()) {
                 main(Modifier.weight(1f).fillMaxWidth())
-                if (s.config.type != GameType.CRICKET || mh > 720.dp) MiniBoard(s, Modifier.padding(top = 10.dp).height(mh * 0.3f).aspectRatio(1f).align(Alignment.CenterHorizontally))
-                VisitRow(s, a, Modifier.padding(horizontal = 12.dp).padding(top = 10.dp)) { edit = it }
+                VisitPanel(s, a, false, Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 10.dp).height(100.dp)) { edit = it }
+                if (a.setDart != null) Text(if (s.visit.isEmpty()) "" else "Falsch erkannt? Dart antippen.", Modifier.fillMaxWidth().padding(top = 4.dp), color = C.dim, fontSize = 14.sp, textAlign = TextAlign.Center)
                 Box(Modifier.padding(horizontal = 12.dp)) { Controls(s, a) }
             }
         }
@@ -99,20 +95,49 @@ class GameActions(val next: () -> Unit, val undo: () -> Unit, val setDart: ((Int
     if (of <= 5) for (i in 0 until of) Box(Modifier.size(12.dp).border(1.5.dp, C.dim, CircleShape).background(if (i < n) C.red else Color.Transparent, CircleShape)) else Text("$n / $of", style = num(18.sp))
 }
 
-@Composable private fun PlayerPanel(s: GameState, i: Int, solo: Boolean, narrow: Boolean, modifier: Modifier) {
+/** Wer wirft, bekommt den Platz; der andere Spieler nur eine Zeile. */
+@Composable private fun FocusBoard(s: GameState, shown: Int?, wide: Boolean, modifier: Modifier) = Column(modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val big = shown ?: s.winner ?: s.current
+    PlayerPanel(s, big, wide, Modifier.weight(1f).fillMaxWidth())
+    for (i in s.players.indices) if (i != big) OtherPlayer(s, i, if (wide) 50.dp else 64.dp)
+}
+
+private fun scoreText(s: GameState, p: PlayerState) = if (s.config.type != GameType.CLOCK) "${p.score}" else when (p.target) { 25 -> "Bull"; 26 -> "✓"; else -> "${p.target}" }
+
+/** Checkout-Weg, sobald stellbar; für den wartenden Spieler mit drei Darts gerechnet. */
+private fun routeFor(s: GameState, i: Int): List<Segment>? {
     val p = s.players[i]; val on = s.current == i
-    val won = s.winner == i && (s.outcome == Outcome.LEG || s.outcome == Outcome.MATCH)
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(if (won) C.green else C.panel).then(if (on && !won) Modifier.border(3.dp, C.cream, RoundedCornerShape(12.dp)) else Modifier).padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(p.name, Modifier.weight(1f), fontSize = if (solo) 26.sp else 20.sp, fontWeight = FontWeight.SemiBold, color = if (on || won) C.cream else C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (s.config.type != GameType.X01 || s.winner != null || !p.opened || (on && s.visitDone)) return null
+    return Rules.checkout(p.score, if (on) 3 - s.visit.size else 3, s.config.doubleOut)
+}
+
+@Composable private fun OtherPlayer(s: GameState, i: Int, height: Dp) {
+    val p = s.players[i]; val on = s.current == i && s.winner == null
+    Row(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(10.dp)).background(C.panel).then(if (on) Modifier.border(3.dp, C.cream, RoundedCornerShape(10.dp)) else Modifier).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(p.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = if (on) C.cream else C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Legs(p.legs, s.config.legsToWin)
         }
-        val value = when (s.config.type) { GameType.CLOCK -> when (p.target) { 25 -> "Bull"; 26 -> "✓"; else -> "${p.target}" }; else -> "${p.score}" }
-        FitText(value, Modifier.weight(1f).fillMaxWidth(), if (on || won) C.cream else C.dim)
+        routeFor(s, i)?.let { Text(it.joinToString(" ") { d -> d.code }, style = num(20.sp, C.amber), maxLines = 1, softWrap = false) }
+        Text(scoreText(s, p), style = num(if (height < 60.dp) 38.sp else 46.sp, if (on) C.cream else C.dim), maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable private fun PlayerPanel(s: GameState, i: Int, wide: Boolean, modifier: Modifier) {
+    val p = s.players[i]; val on = s.current == i
+    val won = s.winner == i && (s.outcome == Outcome.LEG || s.outcome == Outcome.MATCH)
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(if (won) C.green else C.panel).then(if (on && !won) Modifier.border(3.dp, C.cream, RoundedCornerShape(12.dp)) else Modifier).padding(horizontal = 14.dp, vertical = if (wide) 8.dp else 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(p.name, Modifier.weight(1f), fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = if (on || won) C.cream else C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (wide && s.config.type != GameType.CLOCK) Text("Ø %.1f".format(p.average), Modifier.padding(end = 14.dp), color = C.dim, fontSize = 18.sp, maxLines = 1)
+            Legs(p.legs, s.config.legsToWin)
+        }
+        val info = if (won) C.cream else C.dim
+        val average = if (s.config.type == GameType.CLOCK) "${p.darts} Darts" else "Ø %.1f".format(p.average)
+        val route = routeFor(s, i)
+        FitText(scoreText(s, p), Modifier.weight(1f).fillMaxWidth(), if (on || won) C.cream else C.dim)
         // Checkout-Weg groß, auch schon während der Gegner wirft
-        val idle = !on || !s.visitDone
-        val route = if (s.config.type == GameType.X01 && s.winner == null && idle && p.opened) Rules.checkout(p.score, if (on) 3 - s.visit.size else 3, s.config.doubleOut) else null
-        if (route != null) CheckoutRoute(route, on, Modifier.weight(if (narrow) 1.7f else if (solo) 0.8f else 0.9f).fillMaxWidth())
+        if (route != null) CheckoutRoute(route, on, Modifier.weight(0.6f).fillMaxWidth())
         val hint = when {
             won -> if (s.outcome == Outcome.MATCH) "Match gewonnen" else "Leg gewonnen"
             on && s.outcome == Outcome.BUST -> "Überworfen"
@@ -121,12 +146,10 @@ class GameActions(val next: () -> Unit, val undo: () -> Unit, val setDart: ((Int
             on && s.config.type == GameType.HIGHSCORE -> "Runde ${kotlin.math.min(p.rounds + 1, s.config.rounds)} von ${s.config.rounds}"
             else -> ""
         }
-        if (route == null) Text(hint, Modifier.fillMaxWidth().heightIn(min = 34.dp), textAlign = TextAlign.Center, style = num(if (solo) 32.sp else 24.sp, if (s.outcome == Outcome.BUST && on) C.red else if (won) C.cream else C.amber), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            val info = if (won) C.cream else C.dim
-            Text(if (s.config.type == GameType.CLOCK) "${p.darts} Darts" else "Ø %.1f".format(p.average), color = info, fontSize = 15.sp, maxLines = 1)
-            if (solo && s.players.size > 1) { val o = s.players[1 - i]; Text("${o.name}: ${if (s.config.type == GameType.CLOCK) o.target else o.score}", color = info, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            else p.lastVisit?.let { Text("Zuletzt $it", color = info, fontSize = 15.sp, maxLines = 1) }
+        if (hint.isNotEmpty()) Text(hint, Modifier.fillMaxWidth().heightIn(min = 46.dp), textAlign = TextAlign.Center, style = num(40.sp, if (s.outcome == Outcome.BUST && on) C.red else if (won) C.cream else C.amber), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        if (!wide) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(average, color = info, fontSize = 18.sp, maxLines = 1)
+            p.lastVisit?.let { Text("Zuletzt $it", color = info, fontSize = 18.sp, maxLines = 1) }
         }
     }
 }
@@ -148,10 +171,10 @@ class GameActions(val next: () -> Unit, val undo: () -> Unit, val setDart: ((Int
     val cols = if (shown != null) listOf(shown) else s.players.indices.toList()
     val two = cols.size == 2
     Column(modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).background(C.panel).padding(horizontal = 10.dp, vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth().weight(1.6f), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().weight(2.4f), verticalAlignment = Alignment.CenterVertically) {
             @Composable fun head(i: Int, m: Modifier) { val p = s.players[i]; val on = s.current == i; val won = s.winner == i && s.outcome >= Outcome.LEG
                 Column(m.fillMaxHeight().clip(RoundedCornerShape(8.dp)).then(if (won) Modifier.background(C.green) else if (on) Modifier.border(3.dp, C.cream, RoundedCornerShape(8.dp)) else Modifier).padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Text(p.name, Modifier.weight(1f, false).padding(end = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (on || won) C.cream else C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis); Legs(p.legs, s.config.legsToWin) }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text(p.name, Modifier.weight(1f, false).padding(end = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (on || won) C.cream else C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis); Legs(p.legs, s.config.legsToWin) }
                     FitText("${p.score}", Modifier.weight(1f).fillMaxWidth(), if (on || won) C.cream else C.dim)
                 } }
             head(cols[0], Modifier.weight(1f))
@@ -183,17 +206,20 @@ class GameActions(val next: () -> Unit, val undo: () -> Unit, val setDart: ((Int
 
 private fun unsure(t: Throw) = t.pos != null && (t.confidence < 0.65 || Board.distToWire(t.pos!!) < 1.5)
 
-@Composable private fun VisitRow(s: GameState, a: GameActions, modifier: Modifier, onEdit: (Int) -> Unit) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-    for (i in 0..2) {
+/** Die drei Darts der Aufnahme groß; Antippen öffnet die Tastatur zum Korrigieren oder Eintragen. */
+@Composable private fun VisitPanel(s: GameState, a: GameActions, stacked: Boolean, modifier: Modifier, onEdit: (Int) -> Unit) {
+    val dart: @Composable (Int, Modifier) -> Unit = { i, m ->
         val t = s.visit.getOrNull(i)
         val can = a.setDart != null && i <= s.visit.size && (t != null || !s.visitDone) && s.outcome != Outcome.MATCH
-        val q = t != null && unsure(t)
-        Box(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(8.dp)).background(if (t != null) C.cream else C.panel)
-            .then(if (q) Modifier.border(4.dp, C.amber, RoundedCornerShape(8.dp)) else Modifier).clickable(enabled = can, onClickLabel = "Dart ${i + 1} ändern") { onEdit(i) }, contentAlignment = Alignment.Center) {
-            Text(t?.segment?.code?.let { if (it == "MISS") "–" else it } ?: if (can) "+" else "", style = num(if ((t?.segment?.code?.length ?: 0) > 3) 22.sp else 27.sp, if (t != null) C.bg else C.dim), maxLines = 1)
+        Box(m.clip(RoundedCornerShape(10.dp)).background(if (t != null) C.cream else C.panel)
+            .then(if (t != null && unsure(t)) Modifier.border(5.dp, C.amber, RoundedCornerShape(10.dp)) else Modifier).clickable(enabled = can, onClickLabel = "Dart ${i + 1} ändern") { onEdit(i) }.padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+            FitText(t?.segment?.code?.let { if (it == "MISS") "–" else it } ?: if (can) "+" else "", Modifier.fillMaxSize(), if (t != null) C.bg else C.dim, if (t == null) 34.sp else 80.sp)
         }
     }
-    if (s.config.type == GameType.X01 || s.config.type == GameType.HIGHSCORE) Text(if (s.visit.isEmpty()) "" else "${s.visitScore}", Modifier.width(54.dp), textAlign = TextAlign.End, style = num(28.sp, C.cream), maxLines = 1, softWrap = false)
+    val sum = s.config.type == GameType.X01 || s.config.type == GameType.HIGHSCORE
+    val total: @Composable (Modifier) -> Unit = { m -> FitText(if (s.visit.isEmpty()) "" else "${s.visitScore}", m, C.cream, 64.sp) }
+    if (stacked) Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) { for (i in 0..2) dart(i, Modifier.weight(1f).fillMaxWidth()); if (sum) total(Modifier.weight(0.9f).fillMaxWidth()) }
+    else Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in 0..2) dart(i, Modifier.weight(1f).fillMaxHeight()); if (sum) total(Modifier.weight(0.85f).fillMaxHeight()) }
 }
 
 @Composable private fun Controls(s: GameState, a: GameActions) = Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,44 +228,23 @@ private fun unsure(t: Throw) = t.pos != null && (t.confidence < 0.65 || Board.di
     else Big(if (s.outcome == Outcome.LEG) "Nächstes Leg" else "Weiter", Modifier.weight(1f), onClick = a.next)
 }
 
-/** Gezeichnetes Board mit den Treffern der Aufnahme. */
-@Composable fun MiniBoard(s: GameState, modifier: Modifier) = Canvas(modifier.semantics { contentDescription = "Treffer: " + s.visit.joinToString { it.segment.code } }) {
-    drawBoard()
-    val k = min(size.width, size.height) / 2f / 205f
-    s.visit.forEachIndexed { i, t ->
-        val p = t.pos ?: Board.centerOf(t.segment); val r = p.len; val q = if (r > 196) p * (196 / r) else p
-        val c = center + Offset(q.x.toFloat() * k, q.y.toFloat() * k)
-        drawCircle(Color.Black, 11f * k, c); drawCircle(if (unsure(t)) C.amber else Color(0xFF58B7FF), 8.5f * k, c)
-        if (i == s.visit.size - 1) drawCircle(Color.White, 15f * k, c, style = Stroke(3f * k))
-    }
-}
-
-fun DrawScope.drawBoard() {
-    val k = min(size.width, size.height) / 2f / 205f
-    drawCircle(Color(0xFF0B0B09), 205f * k)
-    fun ring(r0: Double, r1: Double, a: Float, col: Color) { val r = ((r0 + r1) / 2).toFloat() * k
-        drawArc(col, a - 99f, 18f, false, center - Offset(r, r), Size(2 * r, 2 * r), style = Stroke((r1 - r0).toFloat() * k)) }
-    for (i in 0 until 20) {
-        val dark = i % 2 == 0; val a = i * 18f
-        val f = if (dark) Color(0xFF26241C) else C.cream; val m = if (dark) C.red else C.green
-        ring(Board.R_OUTER_BULL, Board.R_TRIPLE_IN, a, f); ring(Board.R_TRIPLE_IN, Board.R_TRIPLE_OUT, a, m)
-        ring(Board.R_TRIPLE_OUT, Board.R_DOUBLE_IN, a, f); ring(Board.R_DOUBLE_IN, Board.R_DOUBLE_OUT, a, m)
-    }
-    drawCircle(C.green, Board.R_OUTER_BULL.toFloat() * k); drawCircle(C.red, Board.R_BULL.toFloat() * k)
-    drawIntoCanvas { cv ->
-        val p = android.graphics.Paint().apply { color = 0xFFEADFC6.toInt(); textSize = 23f * k; textAlign = android.graphics.Paint.Align.CENTER; isAntiAlias = true; typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD) }
-        for (i in 0 until 20) { val q = Board.polar(i * 18.0, 187.0); cv.nativeCanvas.drawText("${Board.ORDER[i]}", center.x + q.x.toFloat() * k, center.y + q.y.toFloat() * k + 8f * k, p) }
-    }
-}
-
-@Composable fun SegmentPicker(title: String, onCancel: () -> Unit, onPick: (Segment) -> Unit) {
+/** Große Tastatur: erst Single, Double oder Triple, dann die Zahl. Ein Tipp auf die Zahl übernimmt. */
+@Composable fun SegmentPicker(title: String, onCancel: () -> Unit, onPick: (Segment) -> Unit) = Dialog(onCancel, DialogProperties(usePlatformDefaultWidth = false)) {
     var m by remember { mutableIntStateOf(1) }
-    AlertDialog(onCancel, title = { Text(title) }, confirmButton = { TextButton(onCancel) { Text("Abbrechen", color = C.cream) } }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Choice(listOf(1, 2, 3), m, { listOf("", "Einfach", "Doppel", "Triple")[it] }) { m = it }
-            @Composable fun RowScope.key(t: String, col: Color, s: Segment) = Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(6.dp)).background(col).clickable { onPick(s) }, contentAlignment = Alignment.Center) { Text(t, style = num(20.sp)) }
-            for (r in (1..20).chunked(5)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (n in r) key("$n", C.line, Segment(n, m)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { key("Daneben", C.line, Segment.MISS); key("25", C.green, Segment(25, 1)); key("Bull", C.red, Segment.BULL) }
+    @Composable fun RowScope.key(t: String, col: Color, text: Color = C.cream, label: String = t, act: () -> Unit) =
+        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(col).clickable(onClickLabel = label, onClick = act), contentAlignment = Alignment.Center) { Text(t, style = num(24.sp, text), maxLines = 1, softWrap = false) }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.BottomCenter) {
+        val wide = maxWidth > maxHeight
+        val perRow = if (wide) 10 else 4
+        val rowH = if (wide) 56.dp else 60.dp
+        Surface(Modifier.widthIn(max = if (wide) 900.dp else 520.dp).fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = C.panel) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text(title, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold); TextButton(onCancel, Modifier.heightIn(min = 48.dp)) { Text("Abbrechen", color = C.cream, fontSize = 16.sp) } }
+                @Composable fun line(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().height(rowH), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
+                line { for ((k, n) in listOf(1 to "Single", 2 to "Double", 3 to "Triple")) key(n, if (m == k) C.cream else C.bg, if (m == k) C.bg else C.cream) { m = k } }
+                for (r in (1..20).chunked(perRow)) line { for (n in r) key(Segment(n, m).code, C.line) { onPick(Segment(n, m)) } }
+                line { key("Daneben", C.bg) { onPick(Segment.MISS) }; key("25", C.green) { onPick(Segment(25, 1)) }; key("Bull", C.red) { onPick(Segment.BULL) } }
+            }
         }
-    })
+    }
 }

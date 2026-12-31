@@ -44,6 +44,9 @@ class AppFlowTest {
             rule.onAllNodesWithText("+").onFirst().performClick(); rule.onNodeWithText("Bull").performClick()
             wait("Bull gezählt") { c.game!!.players[0].score == 391 }
             wait("Stand auf Handy 2") { got.any { m -> m is LinkMsg.State && m.showPlayer == 0 && m.match != null && Match.decode(m.match!!).state.players[0].score == 391 } }
+            // Korrektur vom zweiten Handy: Bull -> T19; Unsinn wird ignoriert
+            for (x in listOf("set:9:T20", "set:1:T99", "set:1", "rm:1:T20")) phone2.send(LinkMsg.Command(x))
+            phone2.send(LinkMsg.Command("set:1:T19")); wait("korrigiert") { c.game!!.players[0].score == 384 }
             rule.onNodeWithText("Rückgängig").performClick(); assertEquals(441, c.game!!.players[0].score)
             phone2.send(LinkMsg.Takeout(true)); wait("Spielerwechsel") { c.game!!.current == 1 }
             phone2.stop(); wait("getrennt") { c.remoteName == null }; assertNull(c.shownPlayer)

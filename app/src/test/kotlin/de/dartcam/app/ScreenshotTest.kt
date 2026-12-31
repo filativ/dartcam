@@ -42,6 +42,15 @@ class ScreenshotTest {
     @Test fun checkout170() = shot("checkout") { GameScreen(finish, null, cams.take(1), null, {}, none) }
     @Test @Config(qualifiers = PORT) fun checkoutPortrait() = shot("checkout-hochkant") { GameScreen(finish, null, cams, null, {}, none) }
     @Test fun checkoutSolo() = shot("checkout-ein-spieler") { GameScreen(finish, 0, cams, null, {}, none) }
+    @Test @Config(qualifiers = PORT) fun picker() = shotDialog("korrigieren")
+    @Test fun pickerLandscape() = shotDialog("korrigieren-quer")
+    private fun shotDialog(name: String) {
+        rule.setContent { DartTheme { GameScreen(x01, null, cams.take(1), null, {}, none) } }
+        rule.onNodeWithText("T20").performClick(); rule.onNodeWithText("Double").performClick(); rule.waitForIdle()
+        for (n in listOf("D1", "D20", "Daneben", "25", "Bull")) rule.onNodeWithText(n).assertIsDisplayed()
+        val v = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+        File(System.getProperty("shots")!!, "$name.png").outputStream().use { v.drawToBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
     @Test @Config(qualifiers = PORT) fun volumeInMenu() {
         var v = 100; var done = false
         rule.setContent { DartTheme { GameScreen(x01, null, cams, null, {}, none, { "ok" }) { VolumeControl(v, { v = it }, { done = true }) } } }
@@ -74,7 +83,8 @@ class ScreenshotTest {
         var got: Pair<Int, Segment>? = null
         rule.setContent { DartTheme { GameScreen(x01, null, cams, null, {}, GameActions({}, {}, { i, s -> got = i to s }, {}, {}, {})) } }
         rule.onNodeWithText("T20").performClick(); rule.onNodeWithText("Triple").performClick(); rule.onNodeWithText("Dart 1 korrigieren").assertExists()
-        rule.onNode(hasText("19") and hasClickAction()).performClick()
+        for (n in 1..20) rule.onAllNodesWithText("T$n").onLast().assertExists()
+        rule.onNodeWithText("T19").performClick()
         assertEquals(0 to Segment(19, 3), got)
     }
 

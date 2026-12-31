@@ -213,6 +213,7 @@ class Controller(private val app: Context) {
 
     /** Dart in Fach [i] der Aufnahme ändern oder, wenn das Fach leer ist, von Hand eintragen. */
     fun setDart(i: Int, s: Segment) {
+        if (role == Role.CLIENT) { client?.send(LinkMsg.Command("set:$i:${s.code}")); return }
         val m = match ?: return
         if (i < m.state.visit.size) { m.correct(i, s); notice = null; publish() }
         else if (!m.state.visitDone) play(Throw(s))
@@ -283,12 +284,20 @@ class Controller(private val app: Context) {
         catch (e: Exception) { notice = "Verbindung konnte nicht geöffnet werden: ${e.message}" }
     }
 
+    /** Korrektur vom zweiten Handy, z. B. "set:1:T20". Unbekanntes wird verworfen. */
+    private fun remoteCorrection(cmd: String) {
+        val p = cmd.split(":")
+        if (p.size != 3 || p[0] != "set") return
+        val i = p[1].toIntOrNull()?.takeIf { it in 0..2 } ?: return
+        setDart(i, runCatching { Segment.parse(p[2]) }.getOrNull() ?: return)
+    }
+
     private fun onRemote(m: LinkMsg) {
         when (m) {
             is LinkMsg.Dart -> { hub.active[1] = true; hub.dart(1, m.tip, now()) }
             is LinkMsg.Takeout -> hub.takeout(m.byHand, now())
             is LinkMsg.Camera -> { remoteCamera = m; hub.active[1] = m.calibrated && m.state != VisionState.WARMUP }
-            is LinkMsg.Command -> when (m.name) { "next" -> next(); "undo" -> undo() }
+            is LinkMsg.Command -> when (m.name) { "next" -> next(); "undo" -> undo(); else -> remoteCorrection(m.name) }
             else -> {}
         }
     }

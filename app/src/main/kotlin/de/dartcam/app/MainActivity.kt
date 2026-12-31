@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
                     Heading(statusText(c.clientStatus)); Note("Starte das Spiel auf dem Haupthandy.")
                     for (m in cams) Note("${m.label}: ${m.text}", Modifier.padding(top = 12.dp), if (m.ok) C.greenText else C.amber)
                 } else GameScreen(s, c.shownPlayer?.takeIf { it < s.players.size }, cams, c.notice, c::dismissNotice,
-                    GameActions(c::next, c::undo, if (client) null else c::setDart, { c.resetBoard() }, { c.go(Screen.HOME) }, if (client) null else c::startGame), { c.diagnosis }) { if (!client && c.callerSource != CallerSource.OFF) VolumeControl(c.volume, c::changeVolume, c::testVolume) }
+                    GameActions(c::next, c::undo, c::setDart, { c.resetBoard() }, { c.go(Screen.HOME) }, if (client) null else c::startGame), { c.diagnosis }) { if (!client && c.callerSource != CallerSource.OFF) VolumeControl(c.volume, c::changeVolume, c::testVolume) }
             }
         }
     }
