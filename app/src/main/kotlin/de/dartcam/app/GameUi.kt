@@ -21,22 +21,48 @@ import kotlin.math.min
 
 data class CamStatus(val label: String, val text: String, val ok: Boolean)
 
+private const val WARMUP_TEXT = "misst Board ein"
+private const val BLOCKED_TEXT = "Sicht verdeckt"
+
 fun camStatus(label: String, calibrated: Boolean, s: VisionState) = when {
     !calibrated -> CamStatus(label, "nicht ausgerichtet", false)
-    s == VisionState.WARMUP -> CamStatus(label, "misst Board ein", false)
-    s == VisionState.BLOCKED -> CamStatus(label, "Sicht verdeckt", false)
+    s == VisionState.WARMUP -> CamStatus(label, WARMUP_TEXT, false)
+    s == VisionState.BLOCKED -> CamStatus(label, BLOCKED_TEXT, false)
     s == VisionState.MOTION -> CamStatus(label, "Bewegung", true)
     else -> CamStatus(label, "bereit", true)
 }
 
 class GameActions(val next: () -> Unit, val undo: () -> Unit, val setDart: ((Int, Segment) -> Unit)?, val rescan: () -> Unit, val leave: () -> Unit, val rematch: (() -> Unit)?)
 
+/** Was gerade zu tun ist: ein Wort und eine Farbe für den ganzen Bildschirmrand. */
+data class Signal(val text: String, val color: Color, val onColor: Color)
+
+fun signalFor(s: GameState, shown: Int?, cams: List<CamStatus>): Signal {
+    fun amber(t: String) = Signal(t, C.amber, C.bg)
+    return when {
+        s.outcome == Outcome.MATCH -> Signal("Match gewonnen", C.green, Color.White)
+        s.outcome == Outcome.LEG -> Signal("Leg gewonnen", C.green, Color.White)
+        s.outcome == Outcome.BUST -> Signal("Überworfen", C.red, Color.White)
+        s.visitDone -> amber("Darts ziehen")
+        s.visit.any(::unsure) -> amber("Treffer prüfen")
+        // solange eine Kamera zählt, kann weitergespielt werden
+        cams.isNotEmpty() && cams.none { it.ok } -> amber(if (cams.any { it.text == WARMUP_TEXT }) "Kurz warten" else "Kamera prüfen")
+        shown != null && shown != s.current -> Signal("${s.player.name} wirft", C.line, C.cream)
+        else -> Signal("Wirf!", C.green, Color.White)
+    }
+}
+
 /** Spielanzeige; [shown] = nur dieser Spieler groß, null = Versus-Board. */
 @Composable fun GameScreen(s: GameState, shown: Int?, cams: List<CamStatus>, notice: String?, onDismiss: () -> Unit, a: GameActions, diagnosis: () -> String = { "" }, menuExtra: @Composable () -> Unit = {}) {
     var edit by remember { mutableStateOf<Int?>(null) }
     var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(s, cams) { menu = true }
+    val signal = signalFor(s, shown, cams)
+    Column(Modifier.fillMaxSize().border(6.dp, signal.color).padding(bottom = 6.dp)) {
+        TopBar(s, signal) { menu = true }
+        // Kamerastatus nur, wenn etwas nicht stimmt; beim Ziehen der Darts ist verdeckte Sicht normal
+        val trouble = cams.filter { !it.ok && !(s.visitDone && it.text == BLOCKED_TEXT) }
+        if (trouble.isNotEmpty()) Text(trouble.joinToString("\n") { "${it.label}: ${it.text}" }, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), color = C.amber, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        else Spacer(Modifier.height(8.dp))
         if (notice != null) NoticeBar(notice, onDismiss)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val mw = maxWidth; val wide = mw > maxHeight
@@ -67,19 +93,15 @@ class GameActions(val next: () -> Unit, val undo: () -> Unit, val setDart: ((Int
     })
 }
 
-@Composable private fun TopBar(s: GameState, cams: List<CamStatus>, onMenu: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable private fun TopBar(s: GameState, signal: Signal, onMenu: () -> Unit) = Row(Modifier.fillMaxWidth().background(signal.color).height(54.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     val c = s.config
-    val t = when (c.type) { GameType.X01 -> "${c.start}"; GameType.CRICKET -> "Cricket"; GameType.CLOCK -> "Around the Clock"; GameType.HIGHSCORE -> "Highscore" }
-    Text(t, style = num(22.sp), maxLines = 1)
-    Text("Leg ${s.legNo}", Modifier.padding(start = 12.dp), color = C.dim, fontSize = 15.sp, maxLines = 1)
-    Spacer(Modifier.weight(1f))
-    Column(horizontalAlignment = Alignment.End) {
-        for (m in cams) Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(9.dp).background(if (m.ok) C.greenText else C.amber, CircleShape))
-            Text("${m.label}: ${m.text}", Modifier.padding(start = 6.dp), fontSize = 13.sp, color = if (m.ok) C.dim else C.amber, maxLines = 1)
-        }
+    val t = when (c.type) { GameType.X01 -> "${c.start}"; GameType.CRICKET -> "Cricket"; GameType.CLOCK -> "Clock"; GameType.HIGHSCORE -> "Highscore" }
+    Column(Modifier.width(74.dp)) {
+        Text(t, style = num(19.sp, signal.onColor), maxLines = 1, softWrap = false)
+        Text("Leg ${s.legNo}", color = signal.onColor, fontSize = 13.sp, maxLines = 1)
     }
-    TextButton(onMenu, Modifier.heightIn(min = 48.dp)) { Text("Menü", color = C.cream, fontSize = 16.sp) }
+    FitText(signal.text, Modifier.weight(1f).fillMaxHeight().padding(vertical = 5.dp), signal.onColor, 34.sp)
+    TextButton(onMenu, Modifier.width(74.dp).heightIn(min = 48.dp)) { Text("Menü", color = signal.onColor, fontSize = 16.sp, maxLines = 1) }
 }
 
 /** Text, der den vorhandenen Platz ausfüllt. */
@@ -139,14 +161,12 @@ private fun routeFor(s: GameState, i: Int): List<Segment>? {
         // Checkout-Weg groß, auch schon während der Gegner wirft
         if (route != null) CheckoutRoute(route, on, Modifier.weight(0.6f).fillMaxWidth())
         val hint = when {
-            won -> if (s.outcome == Outcome.MATCH) "Match gewonnen" else "Leg gewonnen"
-            on && s.outcome == Outcome.BUST -> "Überworfen"
-            on && s.visitDone -> "Darts ziehen"
+            on && s.visitDone -> ""
             on && s.config.type == GameType.X01 && !p.opened -> "Doppel zum Start"
             on && s.config.type == GameType.HIGHSCORE -> "Runde ${kotlin.math.min(p.rounds + 1, s.config.rounds)} von ${s.config.rounds}"
             else -> ""
         }
-        if (hint.isNotEmpty()) Text(hint, Modifier.fillMaxWidth().heightIn(min = 46.dp), textAlign = TextAlign.Center, style = num(40.sp, if (s.outcome == Outcome.BUST && on) C.red else if (won) C.cream else C.amber), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        if (hint.isNotEmpty()) Text(hint, Modifier.fillMaxWidth().heightIn(min = 46.dp), textAlign = TextAlign.Center, style = num(40.sp, C.amber), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         if (!wide) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(average, color = info, fontSize = 18.sp, maxLines = 1)
             p.lastVisit?.let { Text("Zuletzt $it", color = info, fontSize = 18.sp, maxLines = 1) }

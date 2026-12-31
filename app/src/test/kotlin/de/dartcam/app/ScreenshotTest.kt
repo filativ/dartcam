@@ -42,6 +42,18 @@ class ScreenshotTest {
     @Test fun checkout170() = shot("checkout") { GameScreen(finish, null, cams.take(1), null, {}, none) }
     @Test @Config(qualifiers = PORT) fun checkoutPortrait() = shot("checkout-hochkant") { GameScreen(finish, null, cams, null, {}, none) }
     @Test fun checkoutSolo() = shot("checkout-ein-spieler") { GameScreen(finish, 0, cams, null, {}, none) }
+    private val ok = listOf(CamStatus("Kamera", "bereit", true)); private val warm = listOf(CamStatus("Kamera", "misst Board ein", false))
+    @Test @Config(qualifiers = PORT) fun signalThrow() = shot("signal-wirf") { GameScreen(finish, null, ok, null, {}, none) }
+    @Test @Config(qualifiers = PORT) fun signalPull() = shot("signal-ziehen") { GameScreen(game(GameConfig(), "T20 T20 T20"), null, listOf(CamStatus("Kamera", "Sicht verdeckt", false)), null, {}, none) }
+    @Test @Config(qualifiers = PORT) fun signalBust() = shot("signal-ueberworfen") { GameScreen(game(GameConfig(start = 101), "T20 T20"), null, ok, null, {}, none) }
+    @Test @Config(qualifiers = PORT) fun signalCamera() = shot("signal-kamera") { GameScreen(game(GameConfig(), "N"), null, warm, null, {}, none) }
+    @Test fun signals() {
+        val c = GameConfig(start = 101, players = listOf("A", "B")); val bad = CamStatus("K", "Sicht verdeckt", false); val good = ok[0]
+        fun t(e: String, shown: Int?, vararg cam: CamStatus) = signalFor(if (e.isEmpty()) Match(c).state else game(c, e), shown, cam.toList()).text
+        assertEquals("Wirf!", t("", null, good)); assertEquals("Kamera prüfen", t("", null, bad)); assertEquals("Kurz warten", t("", null, warm[0])); assertEquals("eine Kamera genügt", "Wirf!", t("", null, good, bad))
+        assertEquals("Überworfen", t("T20 T20", null, bad)); assertEquals("Darts ziehen", t("S1 S1 S1", null, bad)); assertEquals("Treffer prüfen", t("T20@0,-99.5", null, good))
+        assertEquals("A wirft", t("", 1, good)); assertEquals("Leg gewonnen", t("T20 S1 D20", 1, good))
+    }
     @Test @Config(qualifiers = PORT) fun picker() = shotDialog("korrigieren")
     @Test fun pickerLandscape() = shotDialog("korrigieren-quer")
     private fun shotDialog(name: String) {

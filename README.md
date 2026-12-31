@@ -21,11 +21,11 @@ Wird das Stativ verschoben, muss neu ausgerichtet werden.
 
 ## Spielen
 
-Mit leerem Board starten und warten, bis oben „bereit“ steht. Nach jedem Dart erscheint das Feld. Beim Ziehen der Darts wechselt die App zum nächsten Spieler.
+Mit leerem Board starten und warten, bis der Rand grün ist und oben „Wirf!“ steht. Nach jedem Dart erscheint das Feld. Der farbige Rand zeigt, was zu tun ist: grün „Wirf!“, gelb „Darts ziehen“, „Treffer prüfen“ „Kurz warten“ oder „Kamera prüfen“, rot „Überworfen“. Beim Ziehen der Darts wechselt die App zum nächsten Spieler.
 
 - **Gelb umrandeter Dart:** knapp am Draht oder unsicher erkannt, bitte prüfen.
 - **Falsch erkannt:** Dart antippen und das richtige Feld wählen. Ein leeres Feld antippen trägt einen Dart von Hand ein.
-- **Board neu einmessen** (im Menü): nach Lichtwechsel oder wenn die Anzeige nicht mehr „bereit“ wird. Vorher alle Darts ziehen.
+- **Board neu einmessen** (im Menü): nach Lichtwechsel oder wenn die Anzeige nicht mehr grün wird. Vorher alle Darts ziehen.
 
 ### Es wird nichts gezählt?
 

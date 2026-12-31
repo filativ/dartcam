@@ -2,6 +2,8 @@
 
 ## 1.4
 - Wer wirft, bekommt den ganzen Bildschirm: Punktzahl, Checkout-Weg und Darts sind deutlich größer. Das gezeichnete Board entfällt im Spiel.
+- Farbsignal um den ganzen Bildschirm: grün „Wirf!“, gelb „Darts ziehen“ oder „Treffer prüfen“, rot „Überworfen“.
+- Der Kamerastatus erscheint nur noch, wenn etwas nicht stimmt.
 - Neue große Tastatur zum Korrigieren: Dart antippen, Single, Double oder Triple wählen, Zahl antippen. Geht auch auf dem zweiten Handy.
 
 ## 1.3
