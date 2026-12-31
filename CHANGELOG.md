@@ -1,6 +1,7 @@
 # Änderungen
 
 ## 1.3
+- **Einmalig nötig:** Version 1.0 bis 1.2 vorher deinstallieren, denn die App hat einen neuen Signaturschlüssel. Danach das Board neu ausrichten.
 - Updates direkt in der App: Die App zeigt neue Versionen an und installiert sie nach deiner Bestätigung.
 - Kopplung des zweiten Handys sicherer: sechsstelliger Code, Sperre nach zehn falschen Versuchen, nur Geräte im eigenen Netz.
 

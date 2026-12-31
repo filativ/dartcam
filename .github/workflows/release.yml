@@ -10,7 +10,7 @@ jobs:
     permissions: { contents: write }
     env:
       # öffentlicher Fingerabdruck des Signaturschlüssels; schützt vor Releases mit falschem Schlüssel
-      CERT: afd5ece05e57c7d799357c018a1a6f117c6b2fcd5fb410a7bbb1d4520b58af60
+      CERT: e24477477a17771d845293341acf9fd3af18178a8f10d932183b0cf4f64d95af
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
