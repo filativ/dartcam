@@ -34,13 +34,13 @@ private fun dec(d: Double?) = d?.let { "%.1f".format(it) } ?: "–"
                 if (s.average != null) Column(horizontalAlignment = Alignment.End) { Text(dec(s.average), style = num(28.sp)); Text("Schnitt", color = C.dim, fontSize = 13.sp) }
             }
         }
-        if (book.profiles.size < Stats.MAX_PROFILES) Big("Neuer Spieler", Modifier.fillMaxWidth()) { creating = true } else Note("Alle ${Stats.MAX_PROFILES} Profile sind belegt.")
+        if (creating) NameEntry("Neuer Spieler", "", "Anlegen", { creating = false }, onCreate)
+        else if (book.profiles.size < Stats.MAX_PROFILES) Big("Neuer Spieler", Modifier.fillMaxWidth()) { creating = true } else Note("Alle ${Stats.MAX_PROFILES} Profile sind belegt.")
         if (book.matches.isNotEmpty()) {
             Heading("Letzte Spiele")
             History(book.matches.takeLast(10).reversed(), null)
         }
         Note("Profile und Statistik liegen nur auf diesem Handy. Updates behalten sie, beim Deinstallieren gehen sie verloren.", Modifier.padding(top = 20.dp))
-        if (creating) NameDialog("Neuer Spieler", "", "Anlegen", { creating = false }, onCreate)
     }
 
 @Composable fun ProfilePage(p: Profile, matches: List<MatchRecord>, onRename: (String) -> String?, onDelete: () -> Unit, onBack: () -> Unit) = Page("Profil", null, {}, onBack) {
@@ -68,8 +68,8 @@ private fun dec(d: Double?) = d?.let { "%.1f".format(it) } ?: "–"
         History(matches.filter { m -> m.players.any { it.profile == p.id } }.takeLast(20).reversed(), p.id)
     }
     Spacer(Modifier.height(24.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Quiet("Umbenennen", Modifier.weight(1f)) { renaming = true }; Quiet("Löschen", Modifier.weight(1f)) { deleting = true } }
-    if (renaming) NameDialog("Umbenennen", p.name, "Speichern", { renaming = false }, onRename)
+    if (renaming) NameEntry("Umbenennen", p.name, "Speichern", { renaming = false }, onRename)
+    else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Quiet("Umbenennen", Modifier.weight(1f)) { renaming = true }; Quiet("Löschen", Modifier.weight(1f)) { deleting = true } }
     if (deleting) AlertDialog({ deleting = false }, containerColor = C.panel, title = { Text("${p.name} löschen?") }, text = { Text("Das Profil und seine Statistik verschwinden. Das lässt sich nicht rückgängig machen. Die Spiele bleiben im Verlauf der Mitspieler.") },
         confirmButton = { TextButton({ deleting = false; onDelete() }) { Text("Löschen", color = C.amber, fontSize = 17.sp) } }, dismissButton = { TextButton({ deleting = false }) { Text("Behalten", color = C.cream, fontSize = 17.sp) } })
 }

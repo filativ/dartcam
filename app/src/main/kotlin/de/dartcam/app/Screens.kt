@@ -89,24 +89,25 @@ class PlayerActions(val toggle: (Profile) -> Unit, val guest: () -> Unit, val re
         if (profiles.size < Stats.MAX_PROFILES) tile("Neu", 0, "+") { creating = true }
         if (seats.size < Stats.MAX_PLAYERS) tile("Gast", 0, "+", a.guest)
     }
+    if (creating) NameEntry("Neuer Spieler", "", "Anlegen", { creating = false }, a.create)
     Note("Antippen zum Aus- und Abwählen, bis zu ${Stats.MAX_PLAYERS} Spieler. Die Zahl ist die Wurfreihenfolge.", Modifier.padding(top = 8.dp, bottom = 10.dp))
     SetupRow("Profile und Statistik", if (profiles.isEmpty()) "Noch keine Profile" else "${profiles.size} von ${Stats.MAX_PROFILES} Profilen angelegt", null, onProfiles)
-    if (creating) NameDialog("Neuer Spieler", "", "Anlegen", { creating = false }, a.create)
 }
 
-/** Namenseingabe; [onSave] liefert eine Meldung, wenn der Name nicht geht. */
-@Composable fun NameDialog(title: String, start: String, button: String, onClose: () -> Unit, onSave: (String) -> String?) {
+/** Namenseingabe direkt in der Seite; [onSave] liefert eine Meldung, wenn der Name nicht geht. */
+@Composable fun NameEntry(title: String, start: String, button: String, onClose: () -> Unit, onSave: (String) -> String?) {
     var name by remember { mutableStateOf(start) }; var error by remember { mutableStateOf<String?>(null) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val save = { error = onSave(name); if (error == null) onClose() }
-    AlertDialog(onClose, title = { Text(title) }, containerColor = C.panel,
-        text = { Column {
-            OutlinedTextField(name, { name = it.take(Stats.MAX_NAME); error = null }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Name") }, singleLine = true, isError = error != null,
-                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }))
-            error?.let { Note(it, Modifier.padding(top = 8.dp), C.amber) }
-        } },
-        confirmButton = { TextButton({ save() }) { Text(button, color = C.greenText, fontSize = 17.sp) } }, dismissButton = { TextButton(onClose) { Text("Abbrechen", color = C.cream, fontSize = 17.sp) } })
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(RoundedCornerShape(12.dp)).background(C.panel).border(2.dp, C.cream, RoundedCornerShape(12.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(name, { name = it.take(Stats.MAX_NAME); error = null }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Name") }, singleLine = true, isError = error != null,
+            keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = C.cream, unfocusedBorderColor = C.line, focusedLabelColor = C.cream, unfocusedLabelColor = C.dim, cursorColor = C.cream))
+        error?.let { Note(it, color = C.amber) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Quiet("Abbrechen", Modifier.weight(1f), onClick = onClose); Big(button, Modifier.weight(1f)) { save() } }
+    }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 

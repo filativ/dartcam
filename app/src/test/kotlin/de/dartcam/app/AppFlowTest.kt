@@ -59,8 +59,10 @@ class AppFlowTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             for (g in c.seats.toList()) c.removeSeat(g)
             rule.onNodeWithText("Spieler wählen").assertIsNotEnabled()
-            // Textfelder in Dialogen kann Robolectric nicht bedienen; der Dialog ruft genau diese Funktion auf
-            for (n in listOf("Vera", "Jonas")) assertNull(c.addProfile(n))
+            for (n in listOf("Vera", "Jonas")) { rule.onNodeWithText("Neu").performScrollTo().performClick(); rule.onNodeWithText("Name").performTextInput(n); rule.onNodeWithText("Anlegen").performScrollTo().performClick() }
+            // doppelter Name: Meldung bleibt stehen, Abbrechen schließt
+            rule.onNodeWithText("Neu").performScrollTo().performClick(); rule.onNodeWithText("Name").performTextInput("vera"); rule.onNodeWithText("Anlegen").performScrollTo().performClick()
+            rule.onNodeWithText("Diesen Namen gibt es schon.").assertExists(); rule.onNodeWithText("Abbrechen").performScrollTo().performClick(); rule.onNodeWithText("Anlegen").assertDoesNotExist()
             assertEquals(listOf("Vera", "Jonas"), c.seats.map { it.name })
             assertEquals("Diesen Namen gibt es schon.", c.addProfile(" vera ")); assertEquals("Bitte einen Namen eingeben.", c.addProfile("  "))
             // Vera ab- und wieder anwählen: Jonas beginnt
@@ -73,13 +75,13 @@ class AppFlowTest {
             c.setDart(2, Segment.parse("D20")); assertEquals(1, c.book.matches.size)
             val jonas = c.book.profiles.first { it.name == "Jonas" }; val s = Stats.summary(c.book.matches, jonas.id)
             assertEquals(1, s.wins); assertEquals(101.0, s.average!!, 0.01); assertEquals(101, s.checkoutHigh); assertEquals("D20" to 1, s.favoriteDouble)
-            assertNull(c.renameProfile(jonas.id, "Jonny")); assertEquals("Jonny", c.seats[0].name)
-            c.go(Screen.PROFILES); rule.onNodeWithText("Jonny").performClick(); rule.onNodeWithText("Höchster Checkout").assertExists()
+            c.go(Screen.PROFILES); rule.onNodeWithText("Jonas").performClick(); rule.onNodeWithText("Umbenennen").performScrollTo().performClick(); rule.onNodeWithText("Name").performTextReplacement("Jonny"); rule.onNodeWithText("Speichern").performScrollTo().performClick()
+            assertEquals("Jonny", c.seats[0].name); rule.onNodeWithText("‹ Zurück").performClick(); rule.onNodeWithText("Jonny").performClick(); rule.onNodeWithText("Höchster Checkout").assertExists()
             // vier Spieler sind die Obergrenze, zehn Profile ebenso
             for (k in 1..8) assertNull(c.addProfile("P$k")); assertEquals(4, c.seats.size); assertTrue(c.addProfile("zu viel")!!.contains("10"))
             // dauerhaft gespeichert
             val f = java.io.File(app.filesDir, "profile.json"); wait("gespeichert") { runCatching { ProfileStore(app.filesDir).load() == c.book }.getOrDefault(false) }; assertTrue(f.exists())
-            c.deleteProfile(jonas.id); assertTrue(c.seats.none { it.profile == jonas.id }); assertEquals(1, c.book.matches.size)
+            rule.onNodeWithText("Löschen").performScrollTo().performClick(); rule.onAllNodesWithText("Löschen").onLast().performClick(); assertTrue(c.seats.none { it.profile == jonas.id }); assertEquals(1, c.book.matches.size)
         }
     }
 

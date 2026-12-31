@@ -89,6 +89,10 @@ class ScreenshotTest {
         for (x in (if (k % 3 == 0) "S1 S1 S1 N T20 S1 D20" else "T20 S1 S20 N S5 S5 S5 N D10").split(" ")) m.add(if (x == "N") GameEvent.Next else GameEvent.Dart(Throw(Segment.parse(x))))
         Stats.record(m, "$k-a", 1_798_700_000_000 + k * 86_400_000L, listOf("p0", "p1"))!!
     }
+    @Test @Config(qualifiers = PORT) fun newPlayer() {
+        rule.setContent { DartTheme { HomeScreen(names.take(2), listOf(Seat("p0", "Vera")), PlayerActions({}, {}, {}, { null }), GameConfig(), {}, "Ausgerichtet", true, "", "", "", false, false, null, {}, {}, {}, {}) } }
+        rule.onNodeWithText("Neu").performClick(); rule.onNodeWithText("Name").performTextInput("Mehmet"); save("neuer-spieler")
+    }
     @Test @Config(qualifiers = PORT) fun profiles() = shot("profile") { ProfilesPage(Book(names.take(4), history), null, {}, { null }, {}, {}) }
     @Test @Config(qualifiers = PORT) fun profile() = shot("statistik") { ProfilePage(names[0], history, { null }, {}, {}) }
     @Test @Config(qualifiers = PORT) fun home() = shot("start") { HomeScreen(names.take(5), listOf(Seat("p0", "Vera"), Seat("p2", "Mehmet"), Seat(null, "Gast 1")), PlayerActions({}, {}, {}, { null }), GameConfig(), {}, "Ausgerichtet", true, "Nicht verbunden (optional)", "Beispiel Englisch", "Version 1.4 ist da", true, true, null, {}, {}, {}, {}) }
