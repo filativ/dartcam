@@ -1,0 +1,43 @@
+# Veröffentlicht eine signierte App, sobald ein Tag wie v1.3 gepusht wird.
+name: Release
+on:
+  push: { tags: ["v[0-9]+.[0-9]+*"] }
+permissions: { contents: read }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: write }
+    env:
+      # öffentlicher Fingerabdruck des Signaturschlüssels; schützt vor Releases mit falschem Schlüssel
+      CERT: afd5ece05e57c7d799357c018a1a6f117c6b2fcd5fb410a7bbb1d4520b58af60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Tag muss zur App-Version passen
+        run: grep -qF "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
+      - name: Tests
+        run: ./gradlew :core:test :app:testDebugUnitTest --console=plain
+      - name: Signierte App bauen
+        env:
+          KEY_B64: ${{ secrets.DARTCAM_KEYSTORE_B64 }}
+          DARTCAM_KEYSTORE_PASSWORD: ${{ secrets.DARTCAM_KEYSTORE_PASSWORD }}
+          DARTCAM_KEYSTORE: ${{ runner.temp }}/dartcam.p12
+        run: |
+          test -n "$KEY_B64" || { echo "::error::Secret DARTCAM_KEYSTORE_B64 fehlt"; exit 1; }
+          printf '%s' "$KEY_B64" | base64 -d > "$DARTCAM_KEYSTORE"
+          ./gradlew :app:assembleRelease "-Pdartcam.updateRepo=$GITHUB_REPOSITORY" --console=plain
+          rm -f "$DARTCAM_KEYSTORE"
+      - name: Signatur prüfen
+        run: |
+          B=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          cp app/build/outputs/apk/release/app-release.apk DartCam.apk
+          "$B/apksigner" verify --print-certs DartCam.apk | grep -q "SHA-256 digest: $CERT"
+          ! "$B/aapt" dump badging DartCam.apk | grep -q application-debuggable
+      - name: Veröffentlichen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" DartCam.apk --title "DartCam ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
