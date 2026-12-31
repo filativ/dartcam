@@ -11,6 +11,8 @@ DartCam ist für den privaten Gebrauch gedacht. Es gibt keine Konten, keine Regi
 
 Auf Dateien greift sie nur zu, wenn du selbst einen Caller-Ordner auswählst, und nur auf diesen.
 
+Profile und Statistik (Namen und Spielergebnisse) liegen im privaten Speicher der App und verlassen das Handy nicht. Ausnahme: Ist ein zweites Handy gekoppelt, bekommt es die Namen und den Stand des laufenden Spiels. Beim Deinstallieren werden die Daten gelöscht.
+
 ## Kein fremder Code
 Die App lädt oder startet keinen Code: keine Webansicht, keine Skripte, keine Shell, kein Nachladen von Programmteilen. Ein Test bricht den Build ab, wenn so etwas hinzukommt oder die Berechtigungen wachsen. Tondateien des Callers werden nur vom Medienspieler des Systems abgespielt.
 

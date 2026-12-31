@@ -45,6 +45,12 @@ fun num(size: TextUnit, color: Color = C.cream) = TextStyle(fontFamily = Condens
     OutlinedButton(onClick, modifier.heightIn(min = 52.dp), enabled = enabled, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, C.line), colors = ButtonDefaults.outlinedButtonColors(contentColor = C.cream, disabledContentColor = C.dim),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) { Text(text, fontSize = 16.sp, textAlign = TextAlign.Center) }
 
+/** Rundes Bildchen mit dem Anfangsbuchstaben. */
+@Composable fun Avatar(name: String, size: Dp, color: Color = C.line, text: Color = C.cream) = Box(Modifier.size(size).background(color, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+    val first = name.firstOrNull()?.let { if (it.isHighSurrogate() && name.length > 1) name.take(2) else it.uppercase() } ?: "?"
+    Text(first, style = num((size.value * 0.52f).sp, text), maxLines = 1, softWrap = false)
+}
+
 /** Auswahl aus wenigen Möglichkeiten. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun <T> Choice(options: List<T>, selected: T, label: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) =

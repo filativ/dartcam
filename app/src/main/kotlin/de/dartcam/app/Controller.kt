@@ -16,7 +16,10 @@ class DartApplication : Application() {
     val controller by lazy { Controller(this) }
 }
 
-enum class Screen { HOME, CALIBRATE, LINK, CALLER, UPDATE, GAME }
+enum class Screen { HOME, CALIBRATE, LINK, CALLER, UPDATE, PROFILES, PROFILE, GAME }
+/** Ein Platz im nächsten Spiel: Profil oder Gast. */
+data class Seat(val profile: String?, val name: String)
+
 enum class Role { SOLO, HOST, CLIENT }
 
 /** Hält den gesamten App-Zustand. Alles außer [onFrame] läuft im Hauptthread. */
@@ -169,15 +172,21 @@ class Controller(private val app: Context) {
     val resumable: Boolean get() = match?.let { it.events.isNotEmpty() && it.state.outcome != Outcome.MATCH } == true || (match == null && prefs.contains("match"))
 
     fun startGame() {
-        val c = config.copy(players = config.players.mapIndexed { i, n -> n.trim().ifEmpty { "Spieler ${i + 1}" } })
+        if (seats.isEmpty()) { notice = "Wähle zuerst, wer spielt."; return }
+        val c = config.copy(players = seats.map { it.name })
         config = c
-        prefs.edit().putString("config", c.encode()).apply()
+        matchId = "${System.currentTimeMillis()}-${newId()}"; matchProfiles = seats.map { it.profile }
+        prefs.edit().putString("config", c.encode()).putString("matchId", matchId).putString("matchProfiles", matchProfiles.joinToString(",") { it ?: "" }).apply()
         match = Match(c); publish()
         caller.say(listOf("gameon"), true)
         go(Screen.GAME); if (role == Role.HOST) host?.send(LinkMsg.ResetBoard)
     }
 
     fun resumeGame() {
+        if (match == null) {
+            matchId = prefs.getString("matchId", null) ?: "${System.currentTimeMillis()}-${newId()}"
+            matchProfiles = prefs.getString("matchProfiles", "")!!.split(",").map { it.ifEmpty { null } }
+        }
         if (match == null) match = prefs.getString("match", null)?.let { runCatching { Match.decode(it) }.getOrNull() } ?: return startGame()
         publish(); go(Screen.GAME)
     }
@@ -188,6 +197,80 @@ class Controller(private val app: Context) {
         val e = m.encode()
         prefs.edit().apply { if (m.state.outcome == Outcome.MATCH) remove("match") else putString("match", e) }.apply()
         if (role == Role.HOST) host?.send(LinkMsg.State(e, remotePlayer))
+        record(m)
+    }
+
+    // ---- Profile und Statistik ----
+    private val store = ProfileStore(app.filesDir)
+    var book by mutableStateOf(store.load()); private set
+    var seats by mutableStateOf(loadSeats()); private set
+    var openProfile by mutableStateOf<String?>(null); private set
+    private var matchId = ""
+    private var matchProfiles: List<String?> = emptyList()
+
+    init { if (store.damaged) notice = "Die gespeicherten Profile waren nicht lesbar. Eine Kopie wurde aufgehoben, bitte lege die Profile neu an." }
+
+    private fun newId() = java.util.UUID.randomUUID().toString().take(8)
+    private fun change(b: Book) { book = b; store.save(b) }
+
+    private fun loadSeats(): List<Seat> {
+        val raw = prefs.getString("seats", null)
+        if (raw != null) return runCatching {
+            val a = org.json.JSONArray(raw)
+            (0 until a.length()).map { val o = a.getJSONObject(it); Seat(o.optString("p").ifEmpty { null }, o.getString("n")) }.filter { s -> s.profile == null || book.profiles.any { it.id == s.profile } }.take(Stats.MAX_PLAYERS)
+        }.getOrDefault(emptyList())
+        // Erster Start von 1.5: selbst eingetragene Namen aus der alten Version werden zu Profilen
+        val names = config.players.mapNotNull(Stats::cleanName).distinctBy { it.lowercase() }
+        val out = names.map { n -> if (Regex("Spieler \\d+").matches(n)) Seat(null, n) else Profile(newId(), n).let { p -> change(book.copy(profiles = book.profiles + p)); Seat(p.id, n) } }
+        return out.also(::saveSeats)
+    }
+
+    private fun saveSeats(l: List<Seat>) = prefs.edit().putString("seats", org.json.JSONArray(l.map { org.json.JSONObject().put("p", it.profile ?: "").put("n", it.name) }).toString()).apply()
+    private fun updateSeats(l: List<Seat>) { seats = l; saveSeats(l) }
+
+    /** Spieler an- oder abwählen; die Reihenfolge des Antippens ist die Wurfreihenfolge. */
+    fun toggleSeat(p: Profile) {
+        if (seats.any { it.profile == p.id }) updateSeats(seats.filter { it.profile != p.id })
+        else if (seats.size < Stats.MAX_PLAYERS) updateSeats(seats + Seat(p.id, p.name)) else notice = "Höchstens ${Stats.MAX_PLAYERS} Spieler. Tippe zuerst einen anderen ab."
+    }
+    fun addGuest() {
+        if (seats.size >= Stats.MAX_PLAYERS) { notice = "Höchstens ${Stats.MAX_PLAYERS} Spieler. Tippe zuerst einen anderen ab."; return }
+        updateSeats(seats + Seat(null, (1..9).map { "Gast $it" }.first { n -> seats.none { it.name == n } }))
+    }
+    fun removeSeat(s: Seat) = updateSeats(seats - s)
+
+    /** Legt ein Profil an und wählt es, falls Platz ist, gleich aus. Liefert eine Meldung, wenn es nicht geht. */
+    fun addProfile(input: String): String? {
+        val n = Stats.cleanName(input) ?: return "Bitte einen Namen eingeben."
+        if (book.profiles.size >= Stats.MAX_PROFILES) return "Es sind schon ${Stats.MAX_PROFILES} Profile angelegt. Lösche zuerst eines."
+        if (nameTaken(n, null)) return "Diesen Namen gibt es schon."
+        val p = Profile(newId(), n); change(book.copy(profiles = book.profiles + p))
+        if (seats.size < Stats.MAX_PLAYERS) updateSeats(seats + Seat(p.id, n))
+        return null
+    }
+    fun renameProfile(id: String, input: String): String? {
+        val n = Stats.cleanName(input) ?: return "Bitte einen Namen eingeben."
+        if (nameTaken(n, id)) return "Diesen Namen gibt es schon."
+        change(book.copy(profiles = book.profiles.map { if (it.id == id) it.copy(name = n) else it }))
+        updateSeats(seats.map { if (it.profile == id) it.copy(name = n) else it })
+        return null
+    }
+    private fun nameTaken(n: String, except: String?) = book.profiles.any { it.id != except && it.name.equals(n, true) } || seats.any { it.profile == null && it.name.equals(n, true) }
+
+    /** Löscht das Profil. Die Spiele bleiben für die Mitspieler im Verlauf. */
+    fun deleteProfile(id: String) {
+        change(book.copy(profiles = book.profiles.filter { it.id != id }))
+        updateSeats(seats.filter { it.profile != id })
+        go(Screen.PROFILES)
+    }
+    fun showProfile(id: String) { go(Screen.PROFILE); openProfile = id }
+
+    /** Beendetes Match eintragen; wird der letzte Dart zurückgenommen, auch wieder austragen. */
+    private fun record(m: Match) {
+        if (matchId.isEmpty()) return
+        val r = Stats.record(m, matchId, matchId.substringBefore('-').toLongOrNull() ?: System.currentTimeMillis(), matchProfiles)
+        val old = book.matches.lastOrNull { it.id == matchId }
+        if (r != old) change(book.copy(matches = (book.matches.filter { it.id != matchId } + listOfNotNull(r)).takeLast(ProfileStore.MAX_MATCHES)))
     }
 
     private fun play(t: Throw) {
@@ -261,7 +344,7 @@ class Controller(private val app: Context) {
     var swapped by mutableStateOf(prefs.getBoolean("swapped", false)); private set
     private var clientShow by mutableIntStateOf(-1)
 
-    private val remotePlayer: Int get() = if (!split || config.players.size < 2) -1 else if (swapped) 1 else 0
+    private val remotePlayer: Int get() = if (!split || (match?.config?.players?.size ?: seats.size) != 2) -1 else if (swapped) 1 else 0
 
     /** Spieler, den dieses Handy groß zeigt; null = beide. */
     val shownPlayer: Int?

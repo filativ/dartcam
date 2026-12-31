@@ -117,11 +117,13 @@ fun signalFor(s: GameState, shown: Int?, cams: List<CamStatus>): Signal {
     if (of <= 5) for (i in 0 until of) Box(Modifier.size(12.dp).border(1.5.dp, C.dim, CircleShape).background(if (i < n) C.red else Color.Transparent, CircleShape)) else Text("$n / $of", style = num(18.sp))
 }
 
-/** Wer wirft, bekommt den Platz; der andere Spieler nur eine Zeile. */
+/** Wer wirft, bekommt den Platz; die anderen folgen klein in Wurfreihenfolge. */
 @Composable private fun FocusBoard(s: GameState, shown: Int?, wide: Boolean, modifier: Modifier) = Column(modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val big = shown ?: s.winner ?: s.current
     PlayerPanel(s, big, wide, Modifier.weight(1f).fillMaxWidth())
-    for (i in s.players.indices) if (i != big) OtherPlayer(s, i, if (wide) 50.dp else 64.dp)
+    val rest = (1 until s.players.size).map { (big + it) % s.players.size }
+    if (wide && rest.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (i in rest) OtherPlayer(s, i, 50.dp, Modifier.weight(1f), true) }
+    else for (i in rest) OtherPlayer(s, i, if (wide) 50.dp else if (rest.size > 1) 56.dp else 64.dp, Modifier.fillMaxWidth())
 }
 
 private fun scoreText(s: GameState, p: PlayerState) = if (s.config.type != GameType.CLOCK) "${p.score}" else when (p.target) { 25 -> "Bull"; 26 -> "✓"; else -> "${p.target}" }
@@ -133,15 +135,15 @@ private fun routeFor(s: GameState, i: Int): List<Segment>? {
     return Rules.checkout(p.score, if (on) 3 - s.visit.size else 3, s.config.doubleOut)
 }
 
-@Composable private fun OtherPlayer(s: GameState, i: Int, height: Dp) {
+@Composable private fun OtherPlayer(s: GameState, i: Int, height: Dp, modifier: Modifier, tight: Boolean = false) {
     val p = s.players[i]; val on = s.current == i && s.winner == null
-    Row(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(10.dp)).background(C.panel).then(if (on) Modifier.border(3.dp, C.cream, RoundedCornerShape(10.dp)) else Modifier).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(modifier.height(height).clip(RoundedCornerShape(10.dp)).background(C.panel).then(if (on) Modifier.border(3.dp, C.cream, RoundedCornerShape(10.dp)) else Modifier).padding(horizontal = if (tight) 9.dp else 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 12.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(p.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = if (on) C.cream else C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(p.name, fontSize = if (tight) 15.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = if (on) C.cream else C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Legs(p.legs, s.config.legsToWin)
         }
-        routeFor(s, i)?.let { Text(it.joinToString(" ") { d -> d.code }, style = num(20.sp, C.amber), maxLines = 1, softWrap = false) }
-        Text(scoreText(s, p), style = num(if (height < 60.dp) 38.sp else 46.sp, if (on) C.cream else C.dim), maxLines = 1, softWrap = false)
+        if (!tight) routeFor(s, i)?.let { Text(it.joinToString(" ") { d -> d.code }, style = num(20.sp, C.amber), maxLines = 1, softWrap = false) }
+        Text(scoreText(s, p), style = num(if (tight) 30.sp else if (height < 60.dp) 38.sp else 46.sp, if (on) C.cream else C.dim), maxLines = 1, softWrap = false)
     }
 }
 
@@ -189,27 +191,31 @@ private fun routeFor(s: GameState, i: Int): List<Segment>? {
 
 @Composable private fun CricketBoard(s: GameState, shown: Int?, modifier: Modifier) {
     val cols = if (shown != null) listOf(shown) else s.players.indices.toList()
-    val two = cols.size == 2
-    Column(modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).background(C.panel).padding(horizontal = 10.dp, vertical = 8.dp)) {
+    val two = cols.size == 2; val many = cols.size > 2
+    val labelWidth = if (many) 50.dp else 64.dp
+    // Bei zwei Spielern stehen die Zahlen in der Mitte, sonst links
+    val row: @Composable RowScope.(@Composable (Modifier) -> Unit, @Composable (Int, Modifier) -> Unit) -> Unit = { label, cell ->
+        if (!two) label(Modifier.width(labelWidth))
+        cols.forEachIndexed { k, i -> if (two && k == 1) label(Modifier.width(labelWidth)); cell(i, Modifier.weight(1f)) }
+    }
+    Column(modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(12.dp)).background(C.panel).padding(horizontal = if (many) 6.dp else 10.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().weight(2.4f), verticalAlignment = Alignment.CenterVertically) {
-            @Composable fun head(i: Int, m: Modifier) { val p = s.players[i]; val on = s.current == i; val won = s.winner == i && s.outcome >= Outcome.LEG
-                Column(m.fillMaxHeight().clip(RoundedCornerShape(8.dp)).then(if (won) Modifier.background(C.green) else if (on) Modifier.border(3.dp, C.cream, RoundedCornerShape(8.dp)) else Modifier).padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Text(p.name, Modifier.weight(1f, false).padding(end = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (on || won) C.cream else C.dim, maxLines = 1, overflow = TextOverflow.Ellipsis); Legs(p.legs, s.config.legsToWin) }
-                    FitText("${p.score}", Modifier.weight(1f).fillMaxWidth(), if (on || won) C.cream else C.dim)
-                } }
-            head(cols[0], Modifier.weight(1f))
-            if (two) { Spacer(Modifier.width(64.dp)); head(cols[1], Modifier.weight(1f)) }
-            else if (shown != null && s.players.size > 1) { val o = s.players[1 - shown]; Column(Modifier.padding(start = 12.dp)) { Text(o.name, color = C.dim, fontSize = 14.sp, maxLines = 1); Text("${o.score}", style = num(30.sp, C.dim)) } }
+            row({ Spacer(it) }) { i, m ->
+                val p = s.players[i]; val on = s.current == i; val won = s.winner == i && s.outcome >= Outcome.LEG; val col = if (on || won) C.cream else C.dim
+                Column(m.fillMaxHeight().clip(RoundedCornerShape(8.dp)).then(if (won) Modifier.background(C.green) else if (on) Modifier.border(3.dp, C.cream, RoundedCornerShape(8.dp)) else Modifier).padding(horizontal = if (many) 5.dp else 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (many) { Text(p.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = col, maxLines = 1, overflow = TextOverflow.Ellipsis); Legs(p.legs, s.config.legsToWin) }
+                    else Row(verticalAlignment = Alignment.CenterVertically) { Text(p.name, Modifier.weight(1f, false).padding(end = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = col, maxLines = 1, overflow = TextOverflow.Ellipsis); Legs(p.legs, s.config.legsToWin) }
+                    FitText("${p.score}", Modifier.weight(1f).fillMaxWidth(), col)
+                }
+            }
+            if (shown != null && s.players.size == 2) { val o = s.players[1 - shown]; Column(Modifier.padding(start = 12.dp)) { Text(o.name, color = C.dim, fontSize = 14.sp, maxLines = 1); Text("${o.score}", style = num(30.sp, C.dim)) } }
         }
         for (n in CRICKET_NUMBERS) {
             val dead = s.players.size > 1 && s.players.all { (it.marks[n] ?: 0) >= 3 }
             HorizontalDivider(color = C.line)
             Row(Modifier.fillMaxWidth().weight(1f).alpha(if (dead) 0.35f else 1f), verticalAlignment = Alignment.CenterVertically) {
-                @Composable fun label() = Box(Modifier.width(64.dp).fillMaxHeight(), contentAlignment = Alignment.Center) { FitText(if (n == 25) "Bull" else "$n", Modifier.fillMaxSize().padding(vertical = 3.dp), max = 40.sp) }
-                if (!two) label()
-                Marks(s.players[cols[0]].marks[n] ?: 0, Modifier.weight(1f).fillMaxHeight())
-                if (two) { label(); Marks(s.players[cols[1]].marks[n] ?: 0, Modifier.weight(1f).fillMaxHeight()) }
-                else if (shown != null && s.players.size > 1) Marks(s.players[1 - shown].marks[n] ?: 0, Modifier.width(56.dp).fillMaxHeight().alpha(0.5f))
+                row({ Box(it.fillMaxHeight(), contentAlignment = Alignment.Center) { FitText(if (n == 25) "Bull" else "$n", Modifier.fillMaxSize().padding(vertical = 3.dp), max = 40.sp) } }) { i, m -> Marks(s.players[i].marks[n] ?: 0, m.fillMaxHeight()) }
+                if (shown != null && s.players.size == 2) Marks(s.players[1 - shown].marks[n] ?: 0, Modifier.width(56.dp).fillMaxHeight().alpha(0.5f))
             }
         }
     }

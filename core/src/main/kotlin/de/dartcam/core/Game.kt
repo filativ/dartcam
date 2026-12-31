@@ -24,7 +24,7 @@ data class GameConfig(
             val p = s.split(",")
             return GameConfig(GameType.valueOf(p[0]), p[1].toInt(), p[2].toBoolean(), p[3].toBoolean(), CricketMode.valueOf(p[4]), p[5].toInt(), p[6].toInt(),
                 p.drop(7).map { URLDecoder.decode(it, "UTF-8").filter { c -> !c.isISOControl() }.take(20) }).also {
-                    require(it.players.size in 1..2 && it.start in 2..1001 && it.legsToWin in 1..99 && it.rounds in 1..99) { "Ungültige Spieldaten" }
+                    require(it.players.size in 1..Stats.MAX_PLAYERS && it.start in 2..1001 && it.legsToWin in 1..99 && it.rounds in 1..99) { "Ungültige Spieldaten" }
                 }
         }
     }

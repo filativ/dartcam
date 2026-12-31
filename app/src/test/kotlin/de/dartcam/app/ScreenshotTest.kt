@@ -76,7 +76,22 @@ class ScreenshotTest {
     @Test fun splitCricket() = shot("ein-spieler-cricket") { GameScreen(cricket, 0, cams, null, {}, none) }
     @Test @Config(qualifiers = PORT) fun x01Portrait() = shot("x01-hochkant") { GameScreen(x01, null, cams, null, {}, none) }
     @Test @Config(qualifiers = PORT) fun cricketPortrait() = shot("cricket-hochkant") { GameScreen(cricket, null, cams, null, {}, none) }
-    @Test @Config(qualifiers = PORT) fun home() = shot("start") { HomeScreen(GameConfig(), {}, "Noch nicht ausgerichtet", false, "Nicht verbunden (optional)", "Beispiel Englisch", "Version 1.4 ist da", true, true, null, {}, {}, {}, {}) }
+    private val names = listOf("Vera", "Jonas", "Mehmet", "Anna", "Tom", "Lisa").mapIndexed { i, n -> Profile("p$i", n) }
+    private val four = listOf("Vera", "Jonas", "Mehmet", "Alexandra")
+    private val x4 = game(GameConfig(players = four), "T20 T20 S20 N T19 S19 S7 N S20 S5 S1 N T20 T20 T20 N T20 T20 T20 N S20 S20 S20 N T20 S1 S5 N S3 S3 S3 N T20")
+    private val c4 = game(GameConfig(GameType.CRICKET, players = four), "T20 S20 S19 N T19 S18 S16 N T18 S17 S17 N T20 D17 BULL N T16 S15")
+    @Test @Config(qualifiers = PORT) fun fourPlayers() = shot("vier-spieler") { GameScreen(x4, null, ok, null, {}, none) }
+    @Test fun fourPlayersLand() = shot("vier-spieler-quer") { GameScreen(x4, null, ok, null, {}, none) }
+    @Test @Config(qualifiers = PORT) fun fourCricket() = shot("vier-cricket") { GameScreen(c4, null, ok, null, {}, none) }
+    @Test fun fourCricketLand() = shot("vier-cricket-quer") { GameScreen(c4, null, ok, null, {}, none) }
+    private val history = (1..6).map { k ->
+        val m = Match(GameConfig(start = 101, legsToWin = 1, players = listOf("Vera", "Jonas")))
+        for (x in (if (k % 3 == 0) "S1 S1 S1 N T20 S1 D20" else "T20 S1 S20 N S5 S5 S5 N D10").split(" ")) m.add(if (x == "N") GameEvent.Next else GameEvent.Dart(Throw(Segment.parse(x))))
+        Stats.record(m, "$k-a", 1_798_700_000_000 + k * 86_400_000L, listOf("p0", "p1"))!!
+    }
+    @Test @Config(qualifiers = PORT) fun profiles() = shot("profile") { ProfilesPage(Book(names.take(4), history), null, {}, { null }, {}, {}) }
+    @Test @Config(qualifiers = PORT) fun profile() = shot("statistik") { ProfilePage(names[0], history, { null }, {}, {}) }
+    @Test @Config(qualifiers = PORT) fun home() = shot("start") { HomeScreen(names.take(5), listOf(Seat("p0", "Vera"), Seat("p2", "Mehmet"), Seat(null, "Gast 1")), PlayerActions({}, {}, {}, { null }), GameConfig(), {}, "Ausgerichtet", true, "Nicht verbunden (optional)", "Beispiel Englisch", "Version 1.4 ist da", true, true, null, {}, {}, {}, {}) }
     @Test @Config(qualifiers = PORT) fun link() = shot("zweites-handy") { LinkScreen(Role.HOST, "471108", LinkHost.PORT, listOf("192.168.178.20"), "SM-S921B", true, null, emptyList(), true, false, listOf("Vera", "Jonas"), null, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}) }
     @Test @Config(qualifiers = PORT) fun update() = shot("update") { UpdateScreen("1.3", true, Release("1.4", "• Lautstärke je Spieler\n• Fehler beim Cricket behoben", "", 12_000_000, ""), null, false, true, true, {}, {}, {}, {}, {}) }
     @Test @Config(qualifiers = PORT) fun caller() = shot("caller") { CallerPage(CallerSource.FOLDER, 140, {}, false, true, "12 von 250 Ansagen gefunden. Fehlende spricht der Beispiel-Caller.", {}, {}, {}, {}, {}, {}, {}) }

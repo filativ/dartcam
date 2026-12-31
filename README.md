@@ -2,7 +2,8 @@
 
 Android-App, die mit der Handykamera Darts auf einem Steeldart-Board erkennt, zusammenzählt und anzeigt.
 
-- **Spiele:** 301/501/701 (Double In/Out, Checkout-Vorschlag), Cricket (Standard, Cut-Throat, ohne Punkte), Around the Clock, Highscore – allein oder als Versus
+- **Spiele:** 301/501/701 (Double In/Out, Checkout-Vorschlag), Cricket (Standard, Cut-Throat, ohne Punkte), Around the Clock, Highscore – allein oder zu zweit bis viert
+- **Profile:** bis zu zehn Spieler mit Statistik, bis zu vier pro Spiel; alles bleibt auf dem Handy
 - **Zweites Handy:** zweiter Blickwinkel gegen verdeckte Darts; jedes Handy kann einen Spieler anzeigen
 - **Caller:** Beispielstimmen Englisch und Deutsch, eigener Ordner mit Tondateien
 

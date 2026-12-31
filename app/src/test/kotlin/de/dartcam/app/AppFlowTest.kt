@@ -25,10 +25,10 @@ class AppFlowTest {
     @Test fun playUndoAndLinkSecondPhone() {
         val app = ApplicationProvider.getApplicationContext<DartApplication>(); val c = app.controller
         ActivityScenario.launch(MainActivity::class.java).use {
-            rule.onNodeWithText("Caller").performClick(); rule.onNodeWithText("Eigener Caller").assertExists(); rule.onNodeWithText("‹ Zurück").performClick()
+            rule.onNodeWithText("Caller").performScrollTo().performClick(); rule.onNodeWithText("Eigener Caller").assertExists(); rule.onNodeWithText("‹ Zurück").performClick()
 
             // Zweites Handy: echte Verbindung über das Netzwerk
-            rule.onNodeWithText("Zweites Handy").performClick(); rule.onNodeWithText("Dies ist das Haupthandy").performClick()
+            rule.onNodeWithText("Zweites Handy").performScrollTo().performClick(); rule.onNodeWithText("Dies ist das Haupthandy").performClick()
             wait("Code") { c.code.length == 6 }
             val got = java.util.concurrent.LinkedBlockingQueue<LinkMsg>()
             val phone2 = LinkClient("127.0.0.1", c.hostPort, c.code, "Handy B", { got += it }, {}); phone2.start()
@@ -52,5 +52,42 @@ class AppFlowTest {
             phone2.stop(); wait("getrennt") { c.remoteName == null }; assertNull(c.shownPlayer)
             c.stopLink()
         }
+    }
+
+    @Test fun profilesSelectPlayAndKeepStats() {
+        val app = ApplicationProvider.getApplicationContext<DartApplication>(); val c = app.controller
+        ActivityScenario.launch(MainActivity::class.java).use {
+            for (g in c.seats.toList()) c.removeSeat(g)
+            rule.onNodeWithText("Spieler wählen").assertIsNotEnabled()
+            // Textfelder in Dialogen kann Robolectric nicht bedienen; der Dialog ruft genau diese Funktion auf
+            for (n in listOf("Vera", "Jonas")) assertNull(c.addProfile(n))
+            assertEquals(listOf("Vera", "Jonas"), c.seats.map { it.name })
+            assertEquals("Diesen Namen gibt es schon.", c.addProfile(" vera ")); assertEquals("Bitte einen Namen eingeben.", c.addProfile("  "))
+            // Vera ab- und wieder anwählen: Jonas beginnt
+            rule.onNodeWithText("Vera").performClick(); rule.onNodeWithText("Vera").performClick(); assertEquals(listOf("Jonas", "Vera"), c.seats.map { it.name })
+            rule.onNodeWithText("301").performScrollTo().performClick(); c.config = c.config.copy(start = 101, legsToWin = 1)
+            rule.onNodeWithText("Spiel starten").performClick()
+            for ((i, d) in listOf("T20", "S1", "D20").withIndex()) c.setDart(i, Segment.parse(d))
+            assertEquals(Outcome.MATCH, c.game!!.outcome); assertEquals(1, c.book.matches.size)
+            c.undo(); assertEquals("zurückgenommenes Ende zählt nicht", 0, c.book.matches.size)
+            c.setDart(2, Segment.parse("D20")); assertEquals(1, c.book.matches.size)
+            val jonas = c.book.profiles.first { it.name == "Jonas" }; val s = Stats.summary(c.book.matches, jonas.id)
+            assertEquals(1, s.wins); assertEquals(101.0, s.average!!, 0.01); assertEquals(101, s.checkoutHigh); assertEquals("D20" to 1, s.favoriteDouble)
+            assertNull(c.renameProfile(jonas.id, "Jonny")); assertEquals("Jonny", c.seats[0].name)
+            c.go(Screen.PROFILES); rule.onNodeWithText("Jonny").performClick(); rule.onNodeWithText("Höchster Checkout").assertExists()
+            // vier Spieler sind die Obergrenze, zehn Profile ebenso
+            for (k in 1..8) assertNull(c.addProfile("P$k")); assertEquals(4, c.seats.size); assertTrue(c.addProfile("zu viel")!!.contains("10"))
+            // dauerhaft gespeichert
+            val f = java.io.File(app.filesDir, "profile.json"); wait("gespeichert") { runCatching { ProfileStore(app.filesDir).load() == c.book }.getOrDefault(false) }; assertTrue(f.exists())
+            c.deleteProfile(jonas.id); assertTrue(c.seats.none { it.profile == jonas.id }); assertEquals(1, c.book.matches.size)
+        }
+    }
+
+    @Test fun namesFromOldVersionBecomeProfiles() {
+        val app = ApplicationProvider.getApplicationContext<DartApplication>()
+        app.getSharedPreferences("dartcam", 0).edit().putString("config", GameConfig(players = listOf("Vera", "Spieler 2")).encode()).commit()
+        val c = Controller(app)
+        assertEquals(listOf("Vera"), c.book.profiles.map { it.name }); assertEquals(listOf("Vera", "Spieler 2"), c.seats.map { it.name })
+        assertEquals(c.book.profiles[0].id, c.seats[0].profile); assertNull(c.seats[1].profile)
     }
 }

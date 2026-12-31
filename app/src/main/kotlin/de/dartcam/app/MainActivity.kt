@@ -43,10 +43,10 @@ class MainActivity : ComponentActivity() {
     @Composable private fun App() {
         // Während des Spiels bleibt die Ausrichtung fest, sonst passt die Kalibrierung nicht mehr
         LaunchedEffect(c.screen) { requestedOrientation = if (c.screen == Screen.GAME) ActivityInfo.SCREEN_ORIENTATION_LOCKED else ActivityInfo.SCREEN_ORIENTATION_FULL_USER }
-        BackHandler(c.screen != Screen.HOME) { c.go(Screen.HOME) }
+        BackHandler(c.screen != Screen.HOME) { c.go(if (c.screen == Screen.PROFILE) Screen.PROFILES else Screen.HOME) }
         c.cameraRevision
         when (c.screen) {
-            Screen.HOME -> HomeScreen(c.config, { c.config = it }, when {
+            Screen.HOME -> HomeScreen(c.book.profiles, c.seats, PlayerActions(c::toggleSeat, c::addGuest, c::removeSeat, c::addProfile), c.config, { c.config = it }, when {
                 !granted -> "Kamera-Freigabe fehlt. Antippen, um sie zu erteilen."
                 c.camera.error != null -> c.camera.error!!
                 c.calibrationSaved -> "Ausgerichtet"
@@ -59,8 +59,10 @@ class MainActivity : ComponentActivity() {
                 { if (c.role == Role.CLIENT) c.go(Screen.GAME) else c.startGame() }, c::resumeGame)
             Screen.CALIBRATE -> CalibrateScreen(c.preview, c.calibration, c.calibrationScore, c.calibrationSaved, c.calibrating, c.camera.lenses, c.camera.lensId, c.camera.zoom, c.camera.zoomRange, c.camera.error, c.notice, c::dismissNotice,
                 c::selectLens, c::selectZoom, c::moveCalPoint, { c.autoCalibrate(false) }, { c.autoCalibrate(true) }, c::saveCalibration) { c.go(Screen.HOME) }
-            Screen.LINK -> LinkScreen(c.role, c.code, c.hostPort, remember(c.role) { Discovery.localAddresses() }, c.remoteName, c.remoteCamera?.calibrated == true, c.clientStatus, c.foundHosts, c.split, c.swapped, c.config.players, c.notice, c::dismissNotice,
+            Screen.LINK -> LinkScreen(c.role, c.code, c.hostPort, remember(c.role) { Discovery.localAddresses() }, c.remoteName, c.remoteCamera?.calibrated == true, c.clientStatus, c.foundHosts, c.split, c.swapped, c.seats.map { it.name }, c.notice, c::dismissNotice,
                 c::startHost, c::searchHosts, c::connect, c::changeSplit, c::changeSwapped, c::stopLink) { c.go(Screen.HOME) }
+            Screen.PROFILES -> ProfilesPage(c.book, c.notice, c::dismissNotice, c::addProfile, c::showProfile) { c.go(Screen.HOME) }
+            Screen.PROFILE -> c.book.profiles.firstOrNull { it.id == c.openProfile }?.let { p -> ProfilePage(p, c.book.matches, { c.renameProfile(p.id, it) }, { c.deleteProfile(p.id) }) { c.go(Screen.PROFILES) } }
             Screen.UPDATE -> {
                 val resumed by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
                 UpdateScreen(BuildConfig.VERSION_NAME, c.updater.configured, c.update, c.updateText, c.updateBusy, c.autoUpdate, remember(resumed) { c.updater.mayInstall }, c::changeAutoUpdate, { c.checkUpdate() }, c::installUpdate,

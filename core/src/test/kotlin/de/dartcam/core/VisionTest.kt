@@ -11,7 +11,7 @@ val CAM_R = SceneCam(V3(520.0, 120.0, 620.0), 1920, 1080, 1450.0)
 /** Rechtes Handy deutlich höher als das linke. */
 val CAM_R_HIGH = SceneCam(V3(420.0, -480.0, 620.0), 1920, 1080, 1450.0)
 
-private class Stats(val name: String) {
+private class Accuracy(val name: String) {
     var n = 0; var found = 0; var ok = 0; var okClear = 0; var clear = 0; val err = ArrayList<Double>()
     fun add(truth: Pt, got: Pt?) {
         n++; val far = Board.distToWire(truth) > 2.0; if (far) clear++
@@ -33,8 +33,8 @@ private fun dump(im: RectImage, d: DiffImage, t: Pt, q: Tip?, n: String) {
     javax.imageio.ImageIO.write(b, "png", java.io.File(System.getProperty("debugVision"), "$n.png"))
 }
 
-private fun visits(name: String, count: Int, seed: Long, grouped: Boolean, camR: SceneCam = CAM_R, body: (List<Stats>) -> Unit) {
-    val stats = listOf("links", "rechts", "fusioniert").map { Stats("$name $it") }
+private fun visits(name: String, count: Int, seed: Long, grouped: Boolean, camR: SceneCam = CAM_R, body: (List<Accuracy>) -> Unit) {
+    val stats = listOf("links", "rechts", "fusioniert").map { Accuracy("$name $it") }
     val cams = listOf(CAM_L, camR)
     val rect = cams.map { Rectifier(it.calibration(), it.w, it.h, 0) }
     val results = java.util.stream.IntStream.range(0, count).parallel().mapToObj { v ->

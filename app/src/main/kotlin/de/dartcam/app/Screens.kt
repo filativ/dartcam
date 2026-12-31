@@ -8,12 +8,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
@@ -24,18 +26,15 @@ import androidx.compose.ui.unit.*
 import de.dartcam.core.*
 import kotlin.math.*
 
-@Composable fun HomeScreen(c: GameConfig, onConfig: (GameConfig) -> Unit, camText: String, camOk: Boolean, linkText: String, callerText: String, updateText: String, updateReady: Boolean, resumable: Boolean, notice: String?, onDismiss: () -> Unit,
+@Composable fun HomeScreen(profiles: List<Profile>, seats: List<Seat>, pick: PlayerActions, c: GameConfig, onConfig: (GameConfig) -> Unit, camText: String, camOk: Boolean, linkText: String, callerText: String, updateText: String, updateReady: Boolean, resumable: Boolean, notice: String?, onDismiss: () -> Unit,
                            go: (Screen) -> Unit, onStart: () -> Unit, onResume: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         if (notice != null) NoticeBar(notice, onDismiss)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 Text("DartCam", Modifier.padding(top = 16.dp), style = num(40.sp))
-                Heading("Einrichten")
-                SetupRow("Board ausrichten", camText, camOk) { go(Screen.CALIBRATE) }
-                SetupRow("Zweites Handy", linkText, null) { go(Screen.LINK) }
-                SetupRow("Caller", callerText, null) { go(Screen.CALLER) }
-                SetupRow("Version und Update", updateText, if (updateReady) true else null) { go(Screen.UPDATE) }
+                if (!camOk) { Spacer(Modifier.height(12.dp)); SetupRow("Board ausrichten", camText, false) { go(Screen.CALIBRATE) } }
+                PlayerPicker(profiles, seats, pick) { go(Screen.PROFILES) }
                 Heading("Spiel")
                 Choice(GameType.entries, c.type, { it.title }) { onConfig(c.copy(type = it)) }
                 Spacer(Modifier.height(12.dp))
@@ -51,17 +50,64 @@ import kotlin.math.*
                 }
                 Heading("Legs zum Sieg")
                 Choice(listOf(1, 2, 3, 5), c.legsToWin, { "$it" }) { onConfig(c.copy(legsToWin = it)) }
-                Heading("Spieler")
-                Choice(listOf(1, 2), c.players.size, { if (it == 1) "Training allein" else "Versus" }) { n -> onConfig(c.copy(players = List(n) { i -> c.players.getOrNull(i) ?: "Spieler ${i + 1}" })) }
-                c.players.forEachIndexed { i, n -> Field("Spieler ${i + 1}", n) { v -> onConfig(c.copy(players = c.players.mapIndexed { k, o -> if (k == i) v.take(20) else o })) } }
+                Heading("Einrichten")
+                if (camOk) SetupRow("Board ausrichten", camText, true) { go(Screen.CALIBRATE) }
+                SetupRow("Zweites Handy", linkText, null) { go(Screen.LINK) }
+                SetupRow("Caller", callerText, null) { go(Screen.CALLER) }
+                SetupRow("Version und Update", updateText, if (updateReady) true else null) { go(Screen.UPDATE) }
                 Spacer(Modifier.height(20.dp))
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (resumable) Quiet("Fortsetzen", Modifier.weight(1f), onClick = onResume)
-            Big("Spiel starten", Modifier.weight(1.5f), onClick = onStart)
+            Big(when (seats.size) { 0 -> "Spieler wählen"; 1 -> "Training starten"; else -> "Spiel starten" }, Modifier.weight(1.5f), enabled = seats.isNotEmpty(), onClick = onStart)
         }
     }
+}
+
+class PlayerActions(val toggle: (Profile) -> Unit, val guest: () -> Unit, val remove: (Seat) -> Unit, val create: (String) -> String?)
+
+/** Auswahl der Mitspieler: antippen genügt, die Zahl zeigt die Wurfreihenfolge. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun PlayerPicker(profiles: List<Profile>, seats: List<Seat>, a: PlayerActions, onProfiles: () -> Unit) {
+    var creating by remember { mutableStateOf(false) }
+    Heading("Wer spielt?")
+    // Bildchen mit Initiale, darunter der Name; die grüne Zahl ist der Platz in der Reihenfolge
+    val tile: @Composable (String, Int, String?, () -> Unit) -> Unit = { name, no, sign, click ->
+        Column(Modifier.width(78.dp).clip(RoundedCornerShape(12.dp)).background(if (no > 0) C.panel else Color.Transparent).clickable(onClick = click).padding(vertical = 8.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box {
+                if (sign != null) Box(Modifier.size(56.dp).border(2.dp, C.line, CircleShape), contentAlignment = Alignment.Center) { Text(sign, style = num(30.sp, C.dim)) }
+                else Avatar(name, 56.dp, if (no > 0) C.cream else C.line, if (no > 0) C.bg else C.cream)
+                if (no > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp).size(24.dp).background(C.green, CircleShape), contentAlignment = Alignment.Center) { Text("$no", style = num(15.sp, Color.White)) }
+            }
+            Text(name, Modifier.padding(top = 6.dp), color = if (no > 0) C.cream else C.dim, fontSize = 15.sp, fontWeight = if (no > 0) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (p in profiles) tile(p.name, seats.indexOfFirst { it.profile == p.id } + 1, null) { a.toggle(p) }
+        for (s in seats) if (s.profile == null) tile(s.name, seats.indexOf(s) + 1, null) { a.remove(s) }
+        if (profiles.size < Stats.MAX_PROFILES) tile("Neu", 0, "+") { creating = true }
+        if (seats.size < Stats.MAX_PLAYERS) tile("Gast", 0, "+", a.guest)
+    }
+    Note("Antippen zum Aus- und Abwählen, bis zu ${Stats.MAX_PLAYERS} Spieler. Die Zahl ist die Wurfreihenfolge.", Modifier.padding(top = 8.dp, bottom = 10.dp))
+    SetupRow("Profile und Statistik", if (profiles.isEmpty()) "Noch keine Profile" else "${profiles.size} von ${Stats.MAX_PROFILES} Profilen angelegt", null, onProfiles)
+    if (creating) NameDialog("Neuer Spieler", "", "Anlegen", { creating = false }, a.create)
+}
+
+/** Namenseingabe; [onSave] liefert eine Meldung, wenn der Name nicht geht. */
+@Composable fun NameDialog(title: String, start: String, button: String, onClose: () -> Unit, onSave: (String) -> String?) {
+    var name by remember { mutableStateOf(start) }; var error by remember { mutableStateOf<String?>(null) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val save = { error = onSave(name); if (error == null) onClose() }
+    AlertDialog(onClose, title = { Text(title) }, containerColor = C.panel,
+        text = { Column {
+            OutlinedTextField(name, { name = it.take(Stats.MAX_NAME); error = null }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Name") }, singleLine = true, isError = error != null,
+                keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }))
+            error?.let { Note(it, Modifier.padding(top = 8.dp), C.amber) }
+        } },
+        confirmButton = { TextButton({ save() }) { Text(button, color = C.greenText, fontSize = 17.sp) } }, dismissButton = { TextButton(onClose) { Text("Abbrechen", color = C.cream, fontSize = 17.sp) } })
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
 @Composable private fun SetupRow(title: String, sub: String, ok: Boolean?, onClick: () -> Unit) =
@@ -199,7 +245,8 @@ private fun wireframe(): List<List<Pt>> = listOf(Board.R_BULL, Board.R_OUTER_BUL
                 Text(if (remoteName == null) "Warte auf das zweite Handy …" else "Verbunden: $remoteName" + if (remoteReady) "" else " (Board dort noch ausrichten)", color = if (remoteName != null && remoteReady) C.greenText else C.amber, fontSize = 18.sp)
                 Heading("Anzeige")
                 Toggle("Jedes Handy zeigt einen Spieler", split, onSplit)
-                if (split) {
+                if (split && players.size != 2) Note("Gilt nur bei genau zwei Spielern. Sonst zeigen beide Handys, wer gerade wirft.")
+                if (split && players.size == 2) {
                     val n1 = players.getOrElse(0) { "Spieler 1" }; val n2 = players.getOrElse(1) { "Spieler 2" }
                     Choice(listOf(false, true), swapped, { if (!it) "Hier $n2, dort $n1" else "Hier $n1, dort $n2" }, onSelect = onSwap)
                 }

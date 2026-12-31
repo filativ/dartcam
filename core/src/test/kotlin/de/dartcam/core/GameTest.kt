@@ -88,6 +88,53 @@ class GameTest {
     }
 }
 
+class StatsTest {
+    @Test fun x01Record() {
+        // Vera: 180, dann 121 aus mit T20 T7 D20 nach einem Fehlversuch-Leg; Jonas überwirft
+        val m = Match(GameConfig(start = 301, legsToWin = 1, players = listOf("Vera", "Jonas"))).t("T20", "T20", "T20", "N", "T20", "T20", "T20", "N", "T20", "S1", "S20", "N", "T20", "T20", "T20", "N", "S20", "D10")
+        assertNull("noch nicht beendet: ${m.state.player.score}", if (m.state.outcome == Outcome.MATCH) "x" else null)
+        val w = Match(GameConfig(start = 101, legsToWin = 1, players = listOf("Vera", "Jonas"))).t("T20", "S1", "S20", "N", "T20", "T20", "N", "S10", "D10", "N", "N", "D5", "D10")
+        // Vera: Rest 20, S10 -> 10, D10 überworfen -> 20, dann D5 -> 10, D10 überwirft wieder
+        w.t("N", "N", "MISS", "D10")
+        val r = Stats.record(w, "1-a", 5, listOf("v", null))!!
+        val v = r.players[0]; assertTrue(v.won); assertEquals(20, v.checkoutHigh); assertEquals(1, v.checkoutHits); assertEquals(7, v.checkoutTries); assertEquals(81, v.high); assertEquals(101, v.points)
+        assertEquals(9, v.darts); assertEquals(4, v.visits); assertEquals(listOf("D10"), v.doubles)
+        val j = r.players[1]; assertNull(j.profile); assertEquals(0, j.points); assertEquals(0, j.count100)
+        val s = Stats.summary(listOf(r), "v"); assertEquals(1, s.wins); assertEquals(1, s.x01Wins); assertEquals(0, s.cricketWins); assertEquals(101 * 3 / 9.0, s.average!!, 0.01)
+        assertEquals(Summary(), Stats.summary(listOf(r), "fremd")); assertNull(Stats.record(m, "2", 1, emptyList()))
+    }
+
+    @Test fun counts180AndSkippedDarts() {
+        val m = Match(GameConfig(start = 301, legsToWin = 1, players = listOf("A"))).t("T20", "T20", "T20", "N", "S20", "N", "T19", "S4", "D20")
+        assertEquals(Outcome.MATCH, m.state.outcome)
+        val p = Stats.record(m, "1", 1, listOf("a"))!!.players[0]
+        assertEquals(1, p.count180); assertEquals(2, p.count100); assertEquals(180, p.high); assertEquals(101, p.checkoutHigh); assertEquals(9, p.darts); assertEquals(3, p.visits)
+        assertEquals("allein gilt nicht als Sieg", 0, Stats.summary(listOf(Stats.record(m, "1", 1, listOf("a"))!!), "a").wins)
+    }
+
+    @Test fun favoriteDouble() {
+        fun r(d: String) = PlayerResult("A", "a", true, 1, 9, 101, doubles = d.split(" "))
+        fun fav(vararg d: String) = Stats.summary(d.map { MatchRecord(it, 1, GameType.X01, "101", listOf(r(it))) }, "a").favoriteDouble
+        assertEquals("D16" to 2, fav("D16 D20", "D16")); assertEquals("Gleichstand: das zuletzt getroffene", "BULL" to 1, fav("D16", "BULL"))
+    }
+
+    @Test fun cricketMarks() {
+        val m = Match(GameConfig(GameType.CRICKET, legsToWin = 1)).t("T20", "S20", "S5", "N", "T20", "S20", "T1", "N", "T19", "T18", "T17", "N", "N", "T16", "T15", "BULL", "N", "N", "25")
+        val r = Stats.record(m, "1", 1, listOf("a", "b"))!!
+        assertEquals("4 + 9 + 8 + 1", 22, r.players[0].marks); assertEquals("nach dem Schließen zählt nur bis drei", 3, r.players[1].marks); assertEquals(4, r.players[0].visits)
+    }
+
+    @Test fun fourPlayersTakeTurns() {
+        val m = Match(GameConfig(players = listOf("A", "B", "C", "D")))
+        for (i in 0..3) { assertEquals(i, m.state.current); m.t("S20", "N") }
+        assertEquals(0, m.state.current); assertEquals(m.state, Match.decode(m.encode()).state)
+        val c = Match(GameConfig(GameType.CRICKET, cricket = CricketMode.CUTTHROAT, players = listOf("A", "B", "C", "D"))).t("T20", "S20")
+        assertEquals(listOf(0, 20, 20, 20), c.state.players.map { it.score })
+        assertTrue(runCatching { GameConfig.decode(GameConfig(players = List(5) { "P$it" }).encode()) }.isFailure)
+        assertEquals("Anna Lena", Stats.cleanName("  Anna \n Lena ")); assertNull(Stats.cleanName(" \t "))
+    }
+}
+
 class LinkSecurityTest {
     @Test fun rejectsMalformedMessages() {
         for (l in listOf("DART NaN 0 1 0 0.5 true", "DART 1e9 0 1 0 0.5 true", "DART 0 0 Infinity 0 0.5 true", "DART", "", "STATE", "CAMERA true X", "EXEC rm", "HELLO", "CMD")) assertNull(l, LinkMsg.decode(l))
