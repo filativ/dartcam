@@ -1,10 +1,12 @@
-# Veröffentlicht eine signierte App, sobald ein Tag wie v1.3 gepusht wird.
-name: Release
-on:
-  push: { tags: ["v[0-9]+.[0-9]+*"] }
+# Veröffentlicht die Version aus app/build.gradle.kts als signierte App.
+# Start von Hand: Actions → "App veröffentlichen" → Run workflow
+name: App veröffentlichen
+on: workflow_dispatch
+concurrency: release
 permissions: { contents: read }
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions: { contents: write }
@@ -16,8 +18,14 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with: { distribution: temurin, java-version: 21 }
-      - name: Tag muss zur App-Version passen
-        run: grep -qF "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
+      - name: Version bestimmen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(sed -nE 's/.*versionName = "([0-9]+(\.[0-9]+)+)".*/\1/p' app/build.gradle.kts)
+          test -n "$V"
+          grep -q "^## $V$" CHANGELOG.md || { echo "::error::In CHANGELOG.md fehlt der Abschnitt $V"; exit 1; }
+          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "::error::Version $V ist schon veröffentlicht"; exit 1; fi
+          echo "V=$V" >> "$GITHUB_ENV"
       - name: Tests
         run: ./gradlew :core:test :app:testDebugUnitTest --console=plain
       - name: Signierte App bauen
@@ -39,5 +47,5 @@ jobs:
       - name: Veröffentlichen
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          awk -v v="## ${GITHUB_REF_NAME#v}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" DartCam.apk --title "DartCam ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+          awk -v v="## $V" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          gh release create "v$V" DartCam.apk -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "DartCam $V" --notes-file notes.md

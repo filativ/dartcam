@@ -69,7 +69,7 @@ Die Beispielstimmen sind künstlich erzeugt (Piper-Stimmen „joe“ und „thor
 ## Neue Version veröffentlichen
 
 1. In `app/build.gradle.kts` `versionCode` um 1 erhöhen und `versionName` setzen, in `CHANGELOG.md` einen Abschnitt ergänzen.
-2. Änderung nach `main` bringen, dann einen Tag wie `v1.4` pushen.
+2. Änderung nach `main` bringen, dann unter **Actions → App veröffentlichen → Run workflow** starten.
 3. GitHub testet, baut, signiert und veröffentlicht `DartCam.apk`. Die App bietet das Update dann an.
 
 Nötig sind die Secrets `DARTCAM_KEYSTORE_B64` und `DARTCAM_KEYSTORE_PASSWORD`. Der Signaturschlüssel gehört **niemals** ins Repo. Geht er verloren, lassen sich installierte Apps nicht mehr aktualisieren. Lokal genügt eine Datei `keystore.properties` mit `storeFile` und `storePassword`.
